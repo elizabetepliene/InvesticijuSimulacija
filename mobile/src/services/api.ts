@@ -4,6 +4,11 @@ export type Instrument = {
   type: 'STOCK' | 'ETF';
   price: number;
   changePercent: number;
+  previousClose?: number;
+  dayHigh?: number;
+  dayLow?: number;
+  openPrice?: number;
+  updatedAt?: number;
 };
 
 const API_URL = 'http://localhost:3000';
@@ -12,7 +17,9 @@ export async function getInstruments(): Promise<Instrument[]> {
   const response = await fetch(`${API_URL}/instruments`);
 
   if (!response.ok) {
-    throw new Error('Neizdevās ielādēt instrumentus');
+    throw new Error(
+      'Neizdevās ielādēt instrumentus',
+    );
   }
 
   return response.json();
@@ -21,7 +28,6 @@ export async function getInstruments(): Promise<Instrument[]> {
 export type BuyTradeRequest = {
   symbol: string;
   quantity: number;
-  price: number;
 };
 
 export type BuyTradeResponse = {
@@ -32,25 +38,71 @@ export type BuyTradeResponse = {
   total: number;
   remainingCash: number;
   positionQuantity: number;
-  averagePurchasePrice?: number;
+  averagePurchasePrice: number;
 };
 
 export async function buyInstrument(
   trade: BuyTradeRequest,
 ): Promise<BuyTradeResponse> {
-  const response = await fetch(`${API_URL}/trades/buy`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
+  const response = await fetch(
+    `${API_URL}/trades/buy`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(trade),
     },
-    body: JSON.stringify(trade),
-  });
+  );
 
   const data = await response.json();
 
   if (!response.ok) {
     throw new Error(
-      data.message ?? 'Pirkumu neizdevās veikt',
+      data.message ??
+        'Pirkumu neizdevās veikt',
+    );
+  }
+
+  return data;
+}
+
+export type SellTradeRequest = {
+  symbol: string;
+  quantity: number;
+};
+
+export type SellTradeResponse = {
+  success: boolean;
+  symbol: string;
+  quantity: number;
+  price: number;
+  total: number;
+  realizedProfitLoss: number;
+  remainingCash: number;
+  remainingQuantity: number;
+};
+
+export async function sellInstrument(
+  trade: SellTradeRequest,
+): Promise<SellTradeResponse> {
+  const response = await fetch(
+    `${API_URL}/trades/sell`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(trade),
+    },
+  );
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      data.message ??
+        'Pārdošanu neizdevās veikt',
     );
   }
 
@@ -94,45 +146,6 @@ export async function getPortfolio(): Promise<PortfolioResponse> {
   return response.json();
 }
 
-export type SellTradeRequest = {
-  symbol: string;
-  quantity: number;
-  price: number;
-};
-
-export type SellTradeResponse = {
-  success: boolean;
-  symbol: string;
-  quantity: number;
-  price: number;
-  total: number;
-  realizedProfitLoss: number;
-  remainingCash: number;
-  remainingQuantity: number;
-};
-
-export async function sellInstrument(
-  trade: SellTradeRequest,
-): Promise<SellTradeResponse> {
-  const response = await fetch(`${API_URL}/trades/sell`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(trade),
-  });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(
-      data.message ?? 'Pārdošanu neizdevās veikt',
-    );
-  }
-
-  return data;
-}
-
 export type TradeHistoryItem = {
   id: number;
   type: 'BUY' | 'SELL';
@@ -145,10 +158,14 @@ export type TradeHistoryItem = {
 };
 
 export async function getTradeHistory(): Promise<TradeHistoryItem[]> {
-  const response = await fetch(`${API_URL}/trades/history`);
+  const response = await fetch(
+    `${API_URL}/trades/history`,
+  );
 
   if (!response.ok) {
-    throw new Error('Neizdevās ielādēt darījumu vēsturi');
+    throw new Error(
+      'Neizdevās ielādēt darījumu vēsturi',
+    );
   }
 
   return response.json();

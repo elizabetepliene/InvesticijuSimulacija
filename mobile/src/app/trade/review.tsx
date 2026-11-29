@@ -73,10 +73,9 @@ export default function ReviewScreen() {
       setSubmitError(null);
 
       const result = await buyInstrument({
-        symbol: instrument.symbol,
-        quantity: quantityNumber,
-        price: instrument.price,
-      });
+  symbol: instrument.symbol,
+  quantity: quantityNumber,
+});
 
       router.replace({
         pathname: '/trade/success',

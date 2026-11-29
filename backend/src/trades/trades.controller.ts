@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -6,44 +7,68 @@ import {
 } from '@nestjs/common';
 
 import { TradesService } from './trades.service.js';
+
 import { InstrumentsService } from '../instruments/instruments.service.js';
 
 @Controller('trades')
 export class TradesController {
   constructor(
-    private readonly tradesService: TradesService,
-    private readonly instrumentsService: InstrumentsService,
+    private readonly tradesService:
+      TradesService,
+
+    private readonly instrumentsService:
+      InstrumentsService,
   ) {}
 
   @Post('buy')
-  buy(
+  async buy(
     @Body()
     body: {
       symbol: string;
       quantity: number;
-      price: number;
     },
   ) {
+    const instrument =
+      await this.instrumentsService.findBySymbol(
+        body.symbol,
+      );
+
+    if (!instrument) {
+      throw new BadRequestException(
+        'Instrument not found',
+      );
+    }
+
     return this.tradesService.buy(
-      body.symbol,
+      instrument.symbol,
       body.quantity,
-      body.price,
+      instrument.price,
     );
   }
 
   @Post('sell')
-  sell(
+  async sell(
     @Body()
     body: {
       symbol: string;
       quantity: number;
-      price: number;
     },
   ) {
+    const instrument =
+      await this.instrumentsService.findBySymbol(
+        body.symbol,
+      );
+
+    if (!instrument) {
+      throw new BadRequestException(
+        'Instrument not found',
+      );
+    }
+
     return this.tradesService.sell(
-      body.symbol,
+      instrument.symbol,
       body.quantity,
-      body.price,
+      instrument.price,
     );
   }
 
@@ -52,12 +77,15 @@ export class TradesController {
     const instruments =
       await this.instrumentsService.findAll();
 
-    const prices = Object.fromEntries(
-      instruments.map((instrument) => [
-        instrument.symbol,
-        instrument.price,
-      ]),
-    );
+    const prices =
+      Object.fromEntries(
+        instruments.map(
+          (instrument) => [
+            instrument.symbol,
+            instrument.price,
+          ],
+        ),
+      );
 
     return this.tradesService.getPortfolio(
       prices,
@@ -65,7 +93,7 @@ export class TradesController {
   }
 
   @Get('history')
-  getHistory() {
+  async getHistory() {
     return this.tradesService.getHistory();
   }
 }

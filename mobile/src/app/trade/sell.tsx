@@ -40,10 +40,9 @@ export default function SellScreen() {
       setError(null);
 
       await sellInstrument({
-        symbol,
-        quantity,
-        price,
-      });
+  symbol,
+  quantity,
+});
 
       router.replace('/portfolio');
     } catch (err) {
