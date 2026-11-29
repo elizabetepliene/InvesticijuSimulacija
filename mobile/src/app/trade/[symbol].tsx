@@ -11,34 +11,76 @@ import {
 } from 'react-native';
 
 import {
+  getAvailableCash,
   getInstruments,
   Instrument,
+  MarketDataSource,
 } from '../../services/api';
 
-const AVAILABLE_CASH = 3724.18;
-
 export default function TradeScreen() {
-  const { symbol } = useLocalSearchParams<{ symbol: string }>();
+  const { symbol } = useLocalSearchParams<{
+    symbol: string;
+  }>();
 
-  const [instrument, setInstrument] = useState<Instrument | null>(null);
-  const [quantity, setQuantity] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const [instrument, setInstrument] =
+    useState<Instrument | null>(null);
+
+  const [quantity, setQuantity] =
+    useState(1);
+
+  const [availableCash, setAvailableCash] =
+    useState(0);
+
+  const [loading, setLoading] =
+    useState(true);
+
+  const [error, setError] =
+    useState<string | null>(null);
+
+  const [dataSource, setDataSource] =
+    useState<MarketDataSource>('LIVE');
+
+  const [lastUpdated, setLastUpdated] =
+    useState<string | null>(null);
 
   useEffect(() => {
-    loadInstrument();
+    loadData();
   }, [symbol]);
 
-  async function loadInstrument() {
+  async function loadData() {
     try {
       setLoading(true);
+      setError(null);
 
-      const instruments = await getInstruments();
+      const [
+        marketResult,
+        cash,
+      ] = await Promise.all([
+        getInstruments(),
+        getAvailableCash(),
+      ]);
 
-      const found = instruments.find(
-        (item) => item.symbol === symbol,
-      );
+      const found =
+        marketResult.instruments.find(
+          (item) =>
+            item.symbol === symbol,
+        );
 
       setInstrument(found ?? null);
+
+      setAvailableCash(cash);
+
+      setDataSource(
+        marketResult.source,
+      );
+
+      setLastUpdated(
+        marketResult.lastUpdated,
+      );
+    } catch {
+      setError(
+        'Pirkuma informāciju neizdevās ielādēt.',
+      );
     } finally {
       setLoading(false);
     }
@@ -52,7 +94,8 @@ export default function TradeScreen() {
     return instrument.price * quantity;
   }, [instrument, quantity]);
 
-  const canBuy = total <= AVAILABLE_CASH;
+  const canBuy =
+    total <= availableCash;
 
   if (loading) {
     return (
@@ -61,6 +104,33 @@ export default function TradeScreen() {
           size="large"
           color="#7267D9"
         />
+
+        <Text style={styles.loadingText}>
+          Ielādē pirkuma informāciju...
+        </Text>
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.errorTitle}>
+          Neizdevās ielādēt pirkumu
+        </Text>
+
+        <Text style={styles.errorText}>
+          {error}
+        </Text>
+
+        <Pressable
+          style={styles.retryButton}
+          onPress={loadData}
+        >
+          <Text style={styles.retryButtonText}>
+            Mēģināt vēlreiz
+          </Text>
+        </Pressable>
       </View>
     );
   }
@@ -68,12 +138,24 @@ export default function TradeScreen() {
   if (!instrument) {
     return (
       <View style={styles.center}>
-        <Text style={styles.errorText}>
-          Instruments nav atrasts.
+        <Text style={styles.errorTitle}>
+          Instruments nav atrasts
         </Text>
+
+        <Pressable
+          style={styles.retryButton}
+          onPress={() => router.back()}
+        >
+          <Text style={styles.retryButtonText}>
+            Atpakaļ
+          </Text>
+        </Pressable>
       </View>
     );
   }
+
+  const isPositive =
+    instrument.changePercent >= 0;
 
   return (
     <SafeAreaView style={styles.page}>
@@ -83,35 +165,82 @@ export default function TradeScreen() {
             onPress={() => router.back()}
             style={styles.backButton}
           >
-            <Text style={styles.backText}>←</Text>
+            <Text style={styles.backText}>
+              ←
+            </Text>
           </Pressable>
 
-          <Text style={styles.headerTitle}>Pirkums</Text>
+          <Text style={styles.headerTitle}>
+            Pirkums
+          </Text>
         </View>
 
         <View style={styles.content}>
+          {dataSource === 'CACHE' && (
+            <View style={styles.offlineBox}>
+              <Text
+                style={styles.offlineTitle}
+              >
+                Offline cena
+              </Text>
+
+              <Text
+                style={styles.offlineText}
+              >
+                Pirkuma aprēķinam tiek
+                izmantota pēdējā saglabātā
+                tirgus cena.
+                {lastUpdated
+                  ? ` Atjaunots ${new Date(
+                      lastUpdated,
+                    ).toLocaleString(
+                      'lv-LV',
+                    )}.`
+                  : ''}
+              </Text>
+            </View>
+          )}
+
           <View style={styles.steps}>
             <View style={styles.stepActive}>
-              <Text style={styles.stepNumberActive}>1</Text>
+              <Text
+                style={styles.stepNumberActive}
+              >
+                1
+              </Text>
             </View>
 
             <View style={styles.stepLine} />
 
             <View style={styles.stepInactive}>
-              <Text style={styles.stepNumber}>2</Text>
+              <Text style={styles.stepNumber}>
+                2
+              </Text>
             </View>
 
             <View style={styles.stepLine} />
 
             <View style={styles.stepInactive}>
-              <Text style={styles.stepNumber}>3</Text>
+              <Text style={styles.stepNumber}>
+                3
+              </Text>
             </View>
           </View>
 
           <View style={styles.stepLabels}>
-            <Text style={styles.stepLabelActive}>Summa</Text>
-            <Text style={styles.stepLabel}>Pārskats</Text>
-            <Text style={styles.stepLabel}>Gatavs</Text>
+            <Text
+              style={styles.stepLabelActive}
+            >
+              Summa
+            </Text>
+
+            <Text style={styles.stepLabel}>
+              Pārskats
+            </Text>
+
+            <Text style={styles.stepLabel}>
+              Gatavs
+            </Text>
           </View>
 
           <View style={styles.instrumentCard}>
@@ -122,8 +251,13 @@ export default function TradeScreen() {
             </View>
 
             <View style={styles.instrumentInfo}>
-              <Text style={styles.symbol}>{instrument.symbol}</Text>
-              <Text style={styles.name}>{instrument.name}</Text>
+              <Text style={styles.symbol}>
+                {instrument.symbol}
+              </Text>
+
+              <Text style={styles.name}>
+                {instrument.name}
+              </Text>
             </View>
 
             <View style={styles.priceBlock}>
@@ -134,13 +268,16 @@ export default function TradeScreen() {
               <Text
                 style={[
                   styles.change,
-                  instrument.changePercent >= 0
+                  isPositive
                     ? styles.positive
                     : styles.negative,
                 ]}
               >
-                {instrument.changePercent >= 0 ? '+' : ''}
-                {instrument.changePercent.toFixed(2)}%
+                {isPositive ? '+' : ''}
+                {instrument.changePercent.toFixed(
+                  2,
+                )}
+                %
               </Text>
             </View>
           </View>
@@ -154,56 +291,91 @@ export default function TradeScreen() {
               <Pressable
                 onPress={() =>
                   setQuantity((current) =>
-                    Math.max(1, current - 1),
+                    Math.max(
+                      1,
+                      current - 1,
+                    ),
                   )
                 }
                 style={styles.counterButton}
               >
-                <Text style={styles.counterButtonText}>−</Text>
+                <Text
+                  style={
+                    styles.counterButtonText
+                  }
+                >
+                  −
+                </Text>
               </Pressable>
 
-              <View style={styles.counterValue}>
-                <Text style={styles.counterValueText}>
+              <View
+                style={styles.counterValue}
+              >
+                <Text
+                  style={
+                    styles.counterValueText
+                  }
+                >
                   {quantity}
                 </Text>
               </View>
 
               <Pressable
                 onPress={() =>
-                  setQuantity((current) => current + 1)
+                  setQuantity(
+                    (current) =>
+                      current + 1,
+                  )
                 }
                 style={styles.counterButton}
               >
-                <Text style={styles.counterButtonText}>+</Text>
+                <Text
+                  style={
+                    styles.counterButtonText
+                  }
+                >
+                  +
+                </Text>
               </Pressable>
             </View>
 
             <View style={styles.divider} />
 
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>
+              <Text
+                style={styles.summaryLabel}
+              >
                 Kopējā summa
               </Text>
 
-              <Text style={styles.summaryValue}>
+              <Text
+                style={styles.summaryValue}
+              >
                 {total.toFixed(2)} €
               </Text>
             </View>
 
             <View style={styles.cashRow}>
-              <Text style={styles.cashLabel}>
+              <Text
+                style={styles.cashLabel}
+              >
                 Pieejamā virtuālā nauda
               </Text>
 
-              <Text style={styles.cashValue}>
-                {AVAILABLE_CASH.toFixed(2)} €
+              <Text
+                style={styles.cashValue}
+              >
+                {availableCash.toFixed(2)} €
               </Text>
             </View>
 
             {!canBuy && (
               <View style={styles.warningBox}>
-                <Text style={styles.warningText}>
-                  Nepietiek virtuālās naudas šim pirkumam.
+                <Text
+                  style={styles.warningText}
+                >
+                  Nepietiek virtuālās naudas
+                  šim pirkumam.
                 </Text>
               </View>
             )}
@@ -213,19 +385,26 @@ export default function TradeScreen() {
             disabled={!canBuy}
             style={[
               styles.continueButton,
-              !canBuy && styles.continueButtonDisabled,
+              !canBuy &&
+                styles.continueButtonDisabled,
             ]}
             onPress={() =>
               router.push({
                 pathname: '/trade/review',
                 params: {
-                  symbol: instrument.symbol,
-                  quantity: quantity.toString(),
+                  symbol:
+                    instrument.symbol,
+                  quantity:
+                    quantity.toString(),
                 },
               })
             }
           >
-            <Text style={styles.continueButtonText}>
+            <Text
+              style={
+                styles.continueButtonText
+              }
+            >
               Turpināt →
             </Text>
           </Pressable>
@@ -286,6 +465,26 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     padding: 20,
+  },
+
+  offlineBox: {
+    marginBottom: 16,
+    padding: 13,
+    borderRadius: 13,
+    backgroundColor: '#FFF4E5',
+  },
+
+  offlineTitle: {
+    color: '#8A5A00',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+
+  offlineText: {
+    marginTop: 4,
+    color: '#6D6B7D',
+    fontSize: 11,
+    lineHeight: 16,
   },
 
   steps: {
@@ -550,9 +749,40 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: '#F7F7FB',
+    padding: 20,
+  },
+
+  loadingText: {
+    marginTop: 10,
+    color: '#6D6B7D',
+    fontSize: 12,
+  },
+
+  errorTitle: {
+    color: '#222138',
+    fontSize: 17,
+    fontWeight: '700',
   },
 
   errorText: {
+    marginTop: 6,
     color: '#B64C5A',
+    fontSize: 12,
+  },
+
+  retryButton: {
+    marginTop: 16,
+    height: 44,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    backgroundColor: '#7267D9',
+    justifyContent: 'center',
+  },
+
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

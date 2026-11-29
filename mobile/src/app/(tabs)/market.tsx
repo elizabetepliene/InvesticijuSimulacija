@@ -1,4 +1,6 @@
+import { Link } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
+
 import {
   ActivityIndicator,
   FlatList,
@@ -9,18 +11,29 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
 
 import {
   getInstruments,
   Instrument,
+  MarketDataSource,
 } from '../../services/api';
 
 export default function MarketScreen() {
-  const [instruments, setInstruments] = useState<Instrument[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [instruments, setInstruments] =
+    useState<Instrument[]>([]);
+
   const [search, setSearch] = useState('');
+
+  const [loading, setLoading] = useState(true);
+
+  const [error, setError] =
+    useState<string | null>(null);
+
+  const [dataSource, setDataSource] =
+    useState<MarketDataSource>('LIVE');
+
+  const [lastUpdated, setLastUpdated] =
+    useState<string | null>(null);
 
   useEffect(() => {
     loadInstruments();
@@ -31,75 +44,167 @@ export default function MarketScreen() {
       setLoading(true);
       setError(null);
 
-      const data = await getInstruments();
-      setInstruments(data);
+      const result =
+        await getInstruments();
+
+      setInstruments(
+        result.instruments,
+      );
+
+      setDataSource(
+        result.source,
+      );
+
+      setLastUpdated(
+        result.lastUpdated,
+      );
     } catch {
-      setError('Tirgus datus neizdevās ielādēt.');
+      setError(
+        'Instrumentus neizdevās ielādēt.',
+      );
     } finally {
       setLoading(false);
     }
   }
 
-  const filteredInstruments = useMemo(() => {
-    const query = search.trim().toLowerCase();
+  const filteredInstruments =
+    useMemo(() => {
+      const query =
+        search
+          .trim()
+          .toLowerCase();
 
-    if (!query) {
-      return instruments;
-    }
+      if (!query) {
+        return instruments;
+      }
 
-    return instruments.filter((item) => {
-      return (
-        item.symbol.toLowerCase().includes(query) ||
-        item.name.toLowerCase().includes(query)
+      return instruments.filter(
+        (instrument) =>
+          instrument.symbol
+            .toLowerCase()
+            .includes(query) ||
+          instrument.name
+            .toLowerCase()
+            .includes(query),
       );
-    });
-  }, [instruments, search]);
+    }, [instruments, search]);
 
-  function renderInstrument({ item }: { item: Instrument }) {
-    const isPositive = item.changePercent >= 0;
+  function renderInstrument({
+    item,
+  }: {
+    item: Instrument;
+  }) {
+    const isPositive =
+      item.changePercent >= 0;
 
     return (
-      <Pressable
-  style={styles.instrumentRow}
-  onPress={() =>
-    router.push({
-      pathname: '/instrument/[symbol]',
-      params: { symbol: item.symbol },
-    })
-  }
->
-        <View style={styles.instrumentLeft}>
-          <View style={styles.symbolBox}>
-            <Text style={styles.symbolLetter}>
-              {item.symbol.charAt(0)}
-            </Text>
-          </View>
-
-          <View style={styles.instrumentInfo}>
-            <Text style={styles.symbol}>{item.symbol}</Text>
-            <Text style={styles.name}>{item.name}</Text>
-            <Text style={styles.type}>
-              {item.type === 'ETF' ? 'ETF' : 'Akcija'}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.priceBlock}>
-          <Text style={styles.price}>
-            {item.price.toFixed(2)} €
-          </Text>
-
-          <Text
-            style={[
-              styles.change,
-              isPositive ? styles.positive : styles.negative,
-            ]}
+      <Link
+        href={{
+          pathname:
+            '/instrument/[symbol]',
+          params: {
+            symbol: item.symbol,
+          },
+        }}
+        asChild
+      >
+        <Pressable
+          style={styles.instrumentRow}
+        >
+          <View
+            style={styles.instrumentLeft}
           >
-            {isPositive ? '+' : ''}
-            {item.changePercent.toFixed(2)}%
+            <View
+              style={styles.symbolBox}
+            >
+              <Text
+                style={styles.symbolLetter}
+              >
+                {item.symbol.charAt(0)}
+              </Text>
+            </View>
+
+            <View
+              style={styles.instrumentInfo}
+            >
+              <Text style={styles.symbol}>
+                {item.symbol}
+              </Text>
+
+              <Text style={styles.name}>
+                {item.name}
+              </Text>
+
+              <Text style={styles.type}>
+                {item.type === 'ETF'
+                  ? 'ETF'
+                  : 'Akcija'}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.priceBlock}>
+            <Text style={styles.price}>
+              {item.price.toFixed(2)} €
+            </Text>
+
+            <Text
+              style={[
+                styles.change,
+                isPositive
+                  ? styles.positive
+                  : styles.negative,
+              ]}
+            >
+              {isPositive ? '+' : ''}
+              {item.changePercent.toFixed(
+                2,
+              )}
+              %
+            </Text>
+          </View>
+        </Pressable>
+      </Link>
+    );
+  }
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator
+          size="large"
+          color="#7267D9"
+        />
+
+        <Text style={styles.loadingText}>
+          Ielādē tirgus datus...
+        </Text>
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.errorTitle}>
+          Neizdevās ielādēt tirgu
+        </Text>
+
+        <Text style={styles.errorText}>
+          {error}
+        </Text>
+
+        <Pressable
+          style={styles.retryButton}
+          onPress={loadInstruments}
+        >
+          <Text
+            style={styles.retryButtonText}
+          >
+            Mēģināt vēlreiz
           </Text>
-        </View>
-      </Pressable>
+        </Pressable>
+      </View>
     );
   }
 
@@ -107,109 +212,193 @@ export default function MarketScreen() {
     <SafeAreaView style={styles.page}>
       <View style={styles.phoneShell}>
         <View style={styles.header}>
-          <View style={styles.brand}>
-            <View style={styles.logo}>
-              <Text style={styles.logoText}>↗</Text>
-            </View>
-
-            <Text style={styles.brandText}>augt</Text>
-          </View>
-
-          <Text style={styles.headerTitle}>Tirgus</Text>
-        </View>
-
-        <View style={styles.content}>
-          <Text style={styles.title}>Ko vēlies izpētīt?</Text>
-
-          <Text style={styles.subtitle}>
-            Reāli dati, virtuāli darījumi.
+          <Text style={styles.brand}>
+            augt
           </Text>
 
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Meklēt akciju vai ETF"
-            placeholderTextColor="#9997A6"
-            style={styles.searchInput}
-          />
+          <Text style={styles.headerTitle}>
+            Tirgus
+          </Text>
+        </View>
 
-          {loading && (
-            <View style={styles.stateContainer}>
-              <ActivityIndicator
-                size="large"
-                color="#7267D9"
-              />
-
-              <Text style={styles.stateTitle}>
-                Ielādējam tirgus datus
+        <FlatList
+          data={filteredInstruments}
+          keyExtractor={(item) =>
+            item.symbol
+          }
+          renderItem={renderInstrument}
+          showsVerticalScrollIndicator={
+            false
+          }
+          contentContainerStyle={
+            styles.content
+          }
+          ListHeaderComponent={
+            <>
+              <Text style={styles.title}>
+                Ko vēlies izpētīt?
               </Text>
 
-              <Text style={styles.stateText}>
-                Saņemam aktuālās cenas no datu avota.
+              <Text
+                style={styles.subtitle}
+              >
+                Reāli dati, virtuāli
+                darījumi.
               </Text>
-            </View>
-          )}
 
-          {!loading && error && (
-            <View style={styles.stateContainer}>
-              <View style={styles.errorIcon}>
-                <Text style={styles.errorIconText}>!</Text>
+              {dataSource ===
+                'CACHE' && (
+                <View
+                  style={styles.offlineBox}
+                >
+                  <Text
+                    style={
+                      styles.offlineTitle
+                    }
+                  >
+                    Offline dati
+                  </Text>
+
+                  <Text
+                    style={
+                      styles.offlineText
+                    }
+                  >
+                    Tiek rādītas pēdējās
+                    saglabātās tirgus
+                    cenas.
+                    {lastUpdated
+                      ? ` Atjaunots ${new Date(
+                          lastUpdated,
+                        ).toLocaleString(
+                          'lv-LV',
+                        )}.`
+                      : ''}
+                  </Text>
+                </View>
+              )}
+
+              {dataSource ===
+                'LIVE' && (
+                <View
+                  style={styles.liveRow}
+                >
+                  <View
+                    style={
+                      styles.liveDot
+                    }
+                  />
+
+                  <Text
+                    style={
+                      styles.liveText
+                    }
+                  >
+                    Tirgus dati
+                    atjaunoti
+                  </Text>
+                </View>
+              )}
+
+              <View
+                style={
+                  styles.searchContainer
+                }
+              >
+                <Text
+                  style={styles.searchIcon}
+                >
+                  ⌕
+                </Text>
+
+                <TextInput
+                  value={search}
+                  onChangeText={setSearch}
+                  placeholder="Meklēt akciju vai ETF"
+                  placeholderTextColor="#9997A6"
+                  style={styles.searchInput}
+                  autoCapitalize="characters"
+                />
+
+                {search.length > 0 && (
+                  <Pressable
+                    onPress={() =>
+                      setSearch('')
+                    }
+                    style={
+                      styles.clearButton
+                    }
+                  >
+                    <Text
+                      style={
+                        styles.clearText
+                      }
+                    >
+                      ×
+                    </Text>
+                  </Pressable>
+                )}
               </View>
 
-              <Text style={styles.stateTitle}>
-                Datus neizdevās atjaunot
+              <View
+                style={
+                  styles.sectionHeader
+                }
+              >
+                <Text
+                  style={
+                    styles.sectionTitle
+                  }
+                >
+                  Instrumenti
+                </Text>
+
+                <Text
+                  style={
+                    styles.instrumentCount
+                  }
+                >
+                  {
+                    filteredInstruments.length
+                  }
+                </Text>
+              </View>
+            </>
+          }
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Text
+                style={styles.emptyTitle}
+              >
+                Nekas netika atrasts
               </Text>
 
-              <Text style={styles.stateText}>
-                Pārbaudi savienojumu un mēģini vēlreiz.
+              <Text
+                style={styles.emptyText}
+              >
+                Pamēģini citu simbolu vai
+                uzņēmuma nosaukumu.
               </Text>
 
               <Pressable
-                onPress={loadInstruments}
-                style={styles.retryButton}
+                style={
+                  styles.clearSearchButton
+                }
+                onPress={() =>
+                  setSearch('')
+                }
               >
-                <Text style={styles.retryButtonText}>
-                  Mēģināt vēlreiz
+                <Text
+                  style={
+                    styles.clearSearchText
+                  }
+                >
+                  Notīrīt meklēšanu
                 </Text>
               </Pressable>
             </View>
-          )}
-
-          {!loading &&
-            !error &&
-            filteredInstruments.length === 0 && (
-              <View style={styles.stateContainer}>
-                <Text style={styles.emptyIcon}>⌕</Text>
-
-                <Text style={styles.stateTitle}>
-                  Nekas nav atrasts
-                </Text>
-
-                <Text style={styles.stateText}>
-                  Pamēģini citu uzņēmuma nosaukumu vai simbolu.
-                </Text>
-
-                <Pressable
-                  onPress={() => setSearch('')}
-                  style={styles.secondaryButton}
-                >
-                  <Text style={styles.secondaryButtonText}>
-                    Notīrīt meklēšanu
-                  </Text>
-                </Pressable>
-              </View>
-            )}
-
-          {!loading && !error && filteredInstruments.length > 0 && (
-            <FlatList
-              data={filteredInstruments}
-              keyExtractor={(item) => item.symbol}
-              renderItem={renderInstrument}
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.list}
-            />
-          )}
-        </View>
+          }
+        />
       </View>
     </SafeAreaView>
   );
@@ -236,31 +425,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderBottomWidth: 1,
     borderBottomColor: '#E9E8EF',
-    backgroundColor: '#F7F7FB',
   },
 
   brand: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-
-  logo: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: '#7267D9',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  logoText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-
-  brandText: {
     color: '#222138',
     fontSize: 18,
     fontWeight: '700',
@@ -277,9 +444,8 @@ const styles = StyleSheet.create({
   },
 
   content: {
-    flex: 1,
-    paddingHorizontal: 16,
-    paddingTop: 26,
+    padding: 20,
+    paddingBottom: 40,
   },
 
   title: {
@@ -289,42 +455,119 @@ const styles = StyleSheet.create({
   },
 
   subtitle: {
-    marginTop: 4,
+    marginTop: 5,
     color: '#6D6B7D',
     fontSize: 13,
   },
 
-  searchInput: {
-    marginTop: 22,
-    height: 48,
+  offlineBox: {
+    marginTop: 16,
+    padding: 13,
     borderRadius: 13,
+    backgroundColor: '#FFF4E5',
+  },
+
+  offlineTitle: {
+    color: '#8A5A00',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+
+  offlineText: {
+    marginTop: 4,
+    color: '#6D6B7D',
+    fontSize: 11,
+    lineHeight: 16,
+  },
+
+  liveRow: {
+    marginTop: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#287A64',
+  },
+
+  liveText: {
+    marginLeft: 6,
+    color: '#6D6B7D',
+    fontSize: 10,
+  },
+
+  searchContainer: {
+    marginTop: 16,
+    height: 48,
+    borderRadius: 15,
     backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E9E8EF',
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: 14,
-    fontSize: 13,
+  },
+
+  searchIcon: {
+    color: '#9997A6',
+    fontSize: 18,
+  },
+
+  searchInput: {
+    flex: 1,
+    marginLeft: 9,
     color: '#222138',
+    fontSize: 13,
+    outlineStyle: 'none',
+  } as any,
+
+  clearButton: {
+    width: 32,
+    height: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 
-  list: {
-    paddingTop: 18,
-    paddingBottom: 30,
+  clearText: {
+    color: '#9997A6',
+    fontSize: 20,
   },
 
-  instrumentRow: {
-    minHeight: 80,
+  sectionHeader: {
+    marginTop: 25,
+    marginBottom: 7,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 14,
+  },
+
+  sectionTitle: {
+    color: '#222138',
+    fontSize: 17,
+    fontWeight: '700',
+  },
+
+  instrumentCount: {
+    color: '#584DBD',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+
+  instrumentRow: {
+    minHeight: 78,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     borderBottomWidth: 1,
     borderBottomColor: '#E9E8EF',
+    paddingVertical: 13,
   },
 
   instrumentLeft: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
   },
 
   symbolBox: {
@@ -334,7 +577,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#242342',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
   },
 
   symbolLetter: {
@@ -345,29 +587,29 @@ const styles = StyleSheet.create({
 
   instrumentInfo: {
     flex: 1,
+    marginLeft: 12,
   },
 
   symbol: {
     color: '#222138',
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
   },
 
   name: {
     marginTop: 2,
     color: '#6D6B7D',
-    fontSize: 12,
+    fontSize: 11,
   },
 
   type: {
     marginTop: 3,
     color: '#9997A6',
-    fontSize: 11,
+    fontSize: 9,
   },
 
   priceBlock: {
     alignItems: 'flex-end',
-    marginLeft: 12,
   },
 
   price: {
@@ -378,8 +620,8 @@ const styles = StyleSheet.create({
 
   change: {
     marginTop: 4,
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 10,
+    fontWeight: '700',
   },
 
   positive: {
@@ -390,79 +632,76 @@ const styles = StyleSheet.create({
     color: '#B64C5A',
   },
 
-  stateContainer: {
-    flex: 1,
+  empty: {
+    marginTop: 45,
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 32,
-    paddingBottom: 80,
   },
 
-  stateTitle: {
-    marginTop: 18,
+  emptyTitle: {
     color: '#222138',
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: '700',
-    textAlign: 'center',
   },
 
-  stateText: {
-    marginTop: 8,
+  emptyText: {
+    marginTop: 6,
     color: '#6D6B7D',
     fontSize: 12,
-    lineHeight: 18,
     textAlign: 'center',
   },
 
-  errorIcon: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: '#FBECEF',
-    alignItems: 'center',
+  clearSearchButton: {
+    marginTop: 15,
+    height: 42,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    backgroundColor: '#EEECFF',
     justifyContent: 'center',
   },
 
-  errorIconText: {
-    color: '#B64C5A',
-    fontSize: 26,
+  clearSearchText: {
+    color: '#584DBD',
+    fontSize: 11,
     fontWeight: '700',
   },
 
-  emptyIcon: {
-    color: '#584DBD',
-    fontSize: 32,
+  center: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F7F7FB',
+  },
+
+  loadingText: {
+    marginTop: 10,
+    color: '#6D6B7D',
+    fontSize: 12,
+  },
+
+  errorTitle: {
+    color: '#222138',
+    fontSize: 17,
+    fontWeight: '700',
+  },
+
+  errorText: {
+    marginTop: 5,
+    color: '#B64C5A',
+    fontSize: 12,
   },
 
   retryButton: {
-    marginTop: 24,
-    minHeight: 48,
-    paddingHorizontal: 26,
-    borderRadius: 13,
+    marginTop: 16,
+    height: 44,
+    paddingHorizontal: 20,
+    borderRadius: 12,
     backgroundColor: '#7267D9',
-    alignItems: 'center',
     justifyContent: 'center',
   },
 
   retryButtonText: {
     color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-
-  secondaryButton: {
-    marginTop: 24,
-    minHeight: 48,
-    paddingHorizontal: 24,
-    borderRadius: 13,
-    backgroundColor: '#EEECFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  secondaryButtonText: {
-    color: '#584DBD',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
   },
 });

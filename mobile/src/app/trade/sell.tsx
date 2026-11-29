@@ -20,19 +20,31 @@ export default function SellScreen() {
   }>();
 
   const symbol = params.symbol;
-  const ownedQuantity = Number(params.quantity);
-  const price = Number(params.price);
+
+  const ownedQuantity =
+    Number(params.quantity);
+
+  const price =
+    Number(params.price);
+
   const averagePurchasePrice =
     Number(params.averagePurchasePrice);
 
-  const [quantity, setQuantity] = useState(1);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [quantity, setQuantity] =
+    useState(1);
 
-  const total = quantity * price;
+  const [submitting, setSubmitting] =
+    useState(false);
+
+  const [error, setError] =
+    useState<string | null>(null);
+
+  const total =
+    quantity * price;
 
   const profitLoss =
-    (price - averagePurchasePrice) * quantity;
+    (price - averagePurchasePrice) *
+    quantity;
 
   async function confirmSell() {
     try {
@@ -40,15 +52,15 @@ export default function SellScreen() {
       setError(null);
 
       await sellInstrument({
-  symbol,
-  quantity,
-});
+        symbol,
+        quantity,
+      });
 
       router.replace('/portfolio');
-    } catch (err) {
+    } catch (error) {
       setError(
-        err instanceof Error
-          ? err.message
+        error instanceof Error
+          ? error.message
           : 'Pārdošanu neizdevās veikt.',
       );
     } finally {
@@ -64,7 +76,9 @@ export default function SellScreen() {
             style={styles.backButton}
             onPress={() => router.back()}
           >
-            <Text style={styles.backText}>←</Text>
+            <Text style={styles.backText}>
+              ←
+            </Text>
           </Pressable>
 
           <Text style={styles.headerTitle}>
@@ -78,7 +92,10 @@ export default function SellScreen() {
           </Text>
 
           <Text style={styles.subtitle}>
-            Tavā portfelī: {ownedQuantity} vienības
+            Tavā portfelī: {ownedQuantity}{' '}
+            {ownedQuantity === 1
+              ? 'vienība'
+              : 'vienības'}
           </Text>
 
           <View style={styles.card}>
@@ -91,17 +108,30 @@ export default function SellScreen() {
                 style={styles.counterButton}
                 onPress={() =>
                   setQuantity((current) =>
-                    Math.max(1, current - 1),
+                    Math.max(
+                      1,
+                      current - 1,
+                    ),
                   )
                 }
               >
-                <Text style={styles.counterButtonText}>
+                <Text
+                  style={
+                    styles.counterButtonText
+                  }
+                >
                   −
                 </Text>
               </Pressable>
 
-              <View style={styles.counterValue}>
-                <Text style={styles.counterValueText}>
+              <View
+                style={styles.counterValue}
+              >
+                <Text
+                  style={
+                    styles.counterValueText
+                  }
+                >
                   {quantity}
                 </Text>
               </View>
@@ -117,7 +147,11 @@ export default function SellScreen() {
                   )
                 }
               >
-                <Text style={styles.counterButtonText}>
+                <Text
+                  style={
+                    styles.counterButtonText
+                  }
+                >
                   +
                 </Text>
               </Pressable>
@@ -126,38 +160,53 @@ export default function SellScreen() {
             <Pressable
               style={styles.sellAllButton}
               onPress={() =>
-                setQuantity(ownedQuantity)
+                setQuantity(
+                  ownedQuantity,
+                )
               }
             >
-              <Text style={styles.sellAllText}>
-                Pārdot visas {ownedQuantity} vienības
+              <Text
+                style={styles.sellAllText}
+              >
+                Pārdot visas{' '}
+                {ownedQuantity} vienības
               </Text>
             </Pressable>
 
             <View style={styles.divider} />
 
             <View style={styles.row}>
-              <Text style={styles.rowLabel}>
+              <Text
+                style={styles.rowLabel}
+              >
                 Tirgus cena
               </Text>
 
-              <Text style={styles.rowValue}>
+              <Text
+                style={styles.rowValue}
+              >
                 {price.toFixed(2)} €
               </Text>
             </View>
 
             <View style={styles.row}>
-              <Text style={styles.rowLabel}>
+              <Text
+                style={styles.rowLabel}
+              >
                 Saņemsi virtuālajā kontā
               </Text>
 
-              <Text style={styles.totalValue}>
+              <Text
+                style={styles.totalValue}
+              >
                 {total.toFixed(2)} €
               </Text>
             </View>
 
             <View style={styles.row}>
-              <Text style={styles.rowLabel}>
+              <Text
+                style={styles.rowLabel}
+              >
                 Realizētais P/L
               </Text>
 
@@ -169,7 +218,9 @@ export default function SellScreen() {
                     : styles.negative,
                 ]}
               >
-                {profitLoss >= 0 ? '+' : ''}
+                {profitLoss >= 0
+                  ? '+'
+                  : ''}
                 {profitLoss.toFixed(2)} €
               </Text>
             </View>
@@ -185,12 +236,17 @@ export default function SellScreen() {
             disabled={submitting}
             style={[
               styles.confirmButton,
+
               submitting &&
                 styles.confirmButtonDisabled,
             ]}
             onPress={confirmSell}
           >
-            <Text style={styles.confirmButtonText}>
+            <Text
+              style={
+                styles.confirmButtonText
+              }
+            >
               {submitting
                 ? 'Apstrādā...'
                 : 'Apstiprināt pārdošanu'}
@@ -198,7 +254,8 @@ export default function SellScreen() {
           </Pressable>
 
           <Text style={styles.disclaimer}>
-            Darījums tiek veikts tikai mācību vidē
+            Darījums tiek veikts tikai
+            mācību vidē
           </Text>
         </View>
       </View>

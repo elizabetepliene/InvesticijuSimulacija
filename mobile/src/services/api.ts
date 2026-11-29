@@ -1,3 +1,21 @@
+import {
+  getCachedInstruments,
+  getLocalPortfolio,
+  getLocalPositions,
+  getLocalTrades,
+  initializeDatabase,
+  saveInstrumentCache,
+} from './database';
+
+import {
+  buyLocalInstrument,
+  sellLocalInstrument,
+} from './localTrading';
+
+/* =========================================================
+   MARKET
+   ========================================================= */
+
 export type Instrument = {
   symbol: string;
   name: string;
@@ -11,19 +29,87 @@ export type Instrument = {
   updatedAt?: number;
 };
 
+export type MarketDataSource = 'LIVE' | 'CACHE';
+
+export type InstrumentsResult = {
+  instruments: Instrument[];
+  source: MarketDataSource;
+  lastUpdated: string;
+};
+
 const API_URL = 'http://localhost:3000';
 
-export async function getInstruments(): Promise<Instrument[]> {
-  const response = await fetch(`${API_URL}/instruments`);
+export async function getInstruments(): Promise<InstrumentsResult> {
+  await initializeDatabase();
 
-  if (!response.ok) {
-    throw new Error(
-      'Neizdevās ielādēt instrumentus',
+  try {
+    const response = await fetch(
+      `${API_URL}/instruments`,
     );
-  }
 
-  return response.json();
+    if (!response.ok) {
+      throw new Error(
+        'Neizdevās ielādēt instrumentus',
+      );
+    }
+
+    const instruments =
+      (await response.json()) as Instrument[];
+
+    const now = new Date().toISOString();
+
+    await saveInstrumentCache(
+      instruments.map((instrument) => ({
+        symbol: instrument.symbol,
+        name: instrument.name,
+        type: instrument.type,
+        price: instrument.price,
+        changePercent:
+          instrument.changePercent,
+        updatedAt: now,
+      })),
+    );
+
+    return {
+      instruments,
+      source: 'LIVE',
+      lastUpdated: now,
+    };
+  } catch (error) {
+    const cached =
+      await getCachedInstruments();
+
+    if (cached.length === 0) {
+      throw error;
+    }
+
+    const lastUpdated =
+      cached
+        .map((item) => item.updatedAt)
+        .sort()
+        .reverse()[0];
+
+    const instruments: Instrument[] =
+      cached.map((instrument) => ({
+        symbol: instrument.symbol,
+        name: instrument.name,
+        type: instrument.type,
+        price: instrument.price,
+        changePercent:
+          instrument.changePercent,
+      }));
+
+    return {
+      instruments,
+      source: 'CACHE',
+      lastUpdated,
+    };
+  }
 }
+
+/* =========================================================
+   BUY
+   ========================================================= */
 
 export type BuyTradeRequest = {
   symbol: string;
@@ -44,28 +130,30 @@ export type BuyTradeResponse = {
 export async function buyInstrument(
   trade: BuyTradeRequest,
 ): Promise<BuyTradeResponse> {
-  const response = await fetch(
-    `${API_URL}/trades/buy`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(trade),
-    },
-  );
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(
-      data.message ??
-        'Pirkumu neizdevās veikt',
+  const result =
+    await buyLocalInstrument(
+      trade.symbol,
+      trade.quantity,
     );
-  }
 
-  return data;
+  return {
+    success: result.success,
+    symbol: result.symbol,
+    quantity: result.quantity,
+    price: result.price,
+    total: result.total,
+    remainingCash:
+      result.remainingCash,
+    positionQuantity:
+      result.positionQuantity,
+    averagePurchasePrice:
+      result.averagePurchasePrice,
+  };
 }
+
+/* =========================================================
+   SELL
+   ========================================================= */
 
 export type SellTradeRequest = {
   symbol: string;
@@ -86,28 +174,30 @@ export type SellTradeResponse = {
 export async function sellInstrument(
   trade: SellTradeRequest,
 ): Promise<SellTradeResponse> {
-  const response = await fetch(
-    `${API_URL}/trades/sell`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(trade),
-    },
-  );
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(
-      data.message ??
-        'Pārdošanu neizdevās veikt',
+  const result =
+    await sellLocalInstrument(
+      trade.symbol,
+      trade.quantity,
     );
-  }
 
-  return data;
+  return {
+    success: result.success,
+    symbol: result.symbol,
+    quantity: result.quantity,
+    price: result.price,
+    total: result.total,
+    realizedProfitLoss:
+      result.realizedProfitLoss,
+    remainingCash:
+      result.remainingCash,
+    remainingQuantity:
+      result.remainingQuantity,
+  };
 }
+
+/* =========================================================
+   PORTFOLIO
+   ========================================================= */
 
 export type PortfolioPosition = {
   symbol: string;
@@ -133,18 +223,179 @@ export type PortfolioResponse = {
 };
 
 export async function getPortfolio(): Promise<PortfolioResponse> {
-  const response = await fetch(
-    `${API_URL}/trades/portfolio`,
-  );
+  await initializeDatabase();
 
-  if (!response.ok) {
-    throw new Error(
-      'Neizdevās ielādēt portfeli',
-    );
+  const portfolio =
+    await getLocalPortfolio();
+
+  const localPositions =
+    await getLocalPositions();
+
+  if (localPositions.length === 0) {
+    return {
+      cash: portfolio.cashBalance,
+      investedValue: 0,
+      totalValue:
+        portfolio.cashBalance,
+      totalProfitLoss: 0,
+      totalProfitLossPercent: 0,
+      highestConcentration: 0,
+      riskLevel: 'NORMAL',
+      positions: [],
+    };
   }
 
-  return response.json();
+  const market =
+    await getInstruments();
+
+  const priceMap =
+    new Map<string, number>(
+      market.instruments.map(
+        (instrument) => [
+          instrument.symbol,
+          instrument.price,
+        ],
+      ),
+    );
+
+  const preliminaryPositions =
+    localPositions.map((position) => {
+      const currentPrice =
+        priceMap.get(
+          position.symbol,
+        ) ??
+        position.averagePurchasePrice;
+
+      const marketValue =
+        position.quantity *
+        currentPrice;
+
+      const investedCost =
+        position.quantity *
+        position.averagePurchasePrice;
+
+      const profitLoss =
+        marketValue -
+        investedCost;
+
+      const profitLossPercent =
+        investedCost === 0
+          ? 0
+          : (
+              profitLoss /
+              investedCost
+            ) * 100;
+
+      return {
+        symbol:
+          position.symbol,
+
+        quantity:
+          position.quantity,
+
+        currentPrice,
+
+        averagePurchasePrice:
+          position.averagePurchasePrice,
+
+        marketValue,
+
+        investedCost,
+
+        profitLoss,
+
+        profitLossPercent,
+
+        concentrationPercent: 0,
+      };
+    });
+
+  const investedValue =
+    preliminaryPositions.reduce(
+      (sum, position) =>
+        sum +
+        position.marketValue,
+      0,
+    );
+
+  const investedCost =
+    preliminaryPositions.reduce(
+      (sum, position) =>
+        sum +
+        position.investedCost,
+      0,
+    );
+
+  const positions: PortfolioPosition[] =
+    preliminaryPositions.map(
+      (position) => ({
+        ...position,
+
+        concentrationPercent:
+          investedValue === 0
+            ? 0
+            : (
+                position.marketValue /
+                investedValue
+              ) * 100,
+      }),
+    );
+
+  const totalProfitLoss =
+    investedValue -
+    investedCost;
+
+  const totalProfitLossPercent =
+    investedCost === 0
+      ? 0
+      : (
+          totalProfitLoss /
+          investedCost
+        ) * 100;
+
+  const totalValue =
+    portfolio.cashBalance +
+    investedValue;
+
+  const highestConcentration =
+    positions.reduce(
+      (highest, position) =>
+        Math.max(
+          highest,
+          position.concentrationPercent,
+        ),
+      0,
+    );
+
+  const riskLevel:
+    'HIGH' | 'NORMAL' =
+      highestConcentration > 50
+        ? 'HIGH'
+        : 'NORMAL';
+
+  return {
+    cash:
+      portfolio.cashBalance,
+
+    investedValue,
+
+    totalValue,
+
+    totalProfitLoss,
+
+    totalProfitLossPercent,
+
+    highestConcentration,
+
+    riskLevel,
+
+    positions,
+  };
 }
+
+/* =========================================================
+   HISTORY
+   ========================================================= */
 
 export type TradeHistoryItem = {
   id: number;
@@ -157,16 +408,28 @@ export type TradeHistoryItem = {
   createdAt: string;
 };
 
-export async function getTradeHistory(): Promise<TradeHistoryItem[]> {
-  const response = await fetch(
-    `${API_URL}/trades/history`,
-  );
+export async function getTradeHistory(): Promise<
+  TradeHistoryItem[]
+> {
+  const trades =
+    await getLocalTrades();
 
-  if (!response.ok) {
-    throw new Error(
-      'Neizdevās ielādēt darījumu vēsturi',
-    );
-  }
+  return trades.map((trade) => ({
+    id: trade.id,
+    type: trade.type,
+    symbol: trade.symbol,
+    quantity: trade.quantity,
+    price: trade.price,
+    total: trade.total,
+    realizedProfitLoss:
+      trade.realizedProfitLoss,
+    createdAt: trade.createdAt,
+  }));
+}
 
-  return response.json();
+export async function getAvailableCash(): Promise<number> {
+  const portfolio =
+    await getLocalPortfolio();
+
+  return portfolio.cashBalance;
 }
