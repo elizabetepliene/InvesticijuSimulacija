@@ -100,6 +100,20 @@ export async function initializeDatabase():
       realized_profit_loss REAL,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS lesson_progress (
+  lesson_id TEXT PRIMARY KEY NOT NULL,
+  completed_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS portfolio_snapshots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  total_value REAL NOT NULL,
+  cash_balance REAL NOT NULL,
+  invested_value REAL NOT NULL,
+  created_at TEXT NOT NULL
+);
+
   `);
 
   /*
@@ -570,5 +584,212 @@ export async function resetLocalPortfolio():
 
   console.log(
     'Lokālais portfolio atiestatīts uz 10 000 €',
+  );
+}
+
+export async function markLessonCompleted(
+  lessonId: string,
+): Promise<void> {
+  await initializeDatabase();
+
+  const db = await getDatabase();
+
+  await db.runAsync(
+    `
+    INSERT INTO lesson_progress (
+      lesson_id,
+      completed_at
+    )
+    VALUES (?, ?)
+
+    ON CONFLICT(lesson_id)
+    DO UPDATE SET
+      completed_at = excluded.completed_at
+    `,
+    lessonId,
+    new Date().toISOString(),
+  );
+}
+
+export async function getCompletedLessonIds():
+  Promise<string[]> {
+  await initializeDatabase();
+
+  const db = await getDatabase();
+
+  const rows =
+    await db.getAllAsync<{
+      lesson_id: string;
+    }>(
+      `
+      SELECT lesson_id
+      FROM lesson_progress
+      ORDER BY completed_at
+      `,
+    );
+
+  return rows.map(
+    (row) => row.lesson_id,
+  );
+}
+
+export async function isLessonCompleted(
+  lessonId: string,
+): Promise<boolean> {
+  await initializeDatabase();
+
+  const db = await getDatabase();
+
+  const row =
+    await db.getFirstAsync<{
+      lesson_id: string;
+    }>(
+      `
+      SELECT lesson_id
+      FROM lesson_progress
+      WHERE lesson_id = ?
+      `,
+      lessonId,
+    );
+
+  return Boolean(row);
+}
+
+export type PortfolioSnapshot = {
+  id: number;
+  totalValue: number;
+  cashBalance: number;
+  investedValue: number;
+  createdAt: string;
+};
+
+export async function savePortfolioSnapshot(
+  totalValue: number,
+  cashBalance: number,
+  investedValue: number,
+): Promise<void> {
+  await initializeDatabase();
+
+  const db = await getDatabase();
+
+  /*
+   * Negribam veidot jaunu punktu katru reizi,
+   * kad lietotājs pāris sekunžu laikā atver
+   * Portfolio.
+   *
+   * Pārbaudām pēdējo snapshot.
+   */
+  const lastSnapshot =
+    await db.getFirstAsync<{
+      created_at: string;
+    }>(
+      `
+      SELECT created_at
+      FROM portfolio_snapshots
+      ORDER BY id DESC
+      LIMIT 1
+      `,
+    );
+
+  if (lastSnapshot) {
+    const lastTime =
+      new Date(
+        lastSnapshot.created_at,
+      ).getTime();
+
+    const now =
+      Date.now();
+
+    const fiveMinutes =
+      5 * 60 * 1000;
+
+    if (
+      now - lastTime <
+      fiveMinutes
+    ) {
+      return;
+    }
+  }
+
+  await db.runAsync(
+    `
+    INSERT INTO portfolio_snapshots (
+      total_value,
+      cash_balance,
+      invested_value,
+      created_at
+    )
+    VALUES (?, ?, ?, ?)
+    `,
+    totalValue,
+    cashBalance,
+    investedValue,
+    new Date().toISOString(),
+  );
+}
+
+export async function getPortfolioSnapshots():
+  Promise<PortfolioSnapshot[]> {
+  await initializeDatabase();
+
+  const db = await getDatabase();
+
+  const rows =
+    await db.getAllAsync<{
+      id: number;
+      total_value: number;
+      cash_balance: number;
+      invested_value: number;
+      created_at: string;
+    }>(
+      `
+      SELECT
+        id,
+        total_value,
+        cash_balance,
+        invested_value,
+        created_at
+      FROM portfolio_snapshots
+      ORDER BY created_at ASC
+      `,
+    );
+
+  return rows.map(
+    (row) => ({
+      id:
+        Number(row.id),
+
+      totalValue:
+        Number(
+          row.total_value,
+        ),
+
+      cashBalance:
+        Number(
+          row.cash_balance,
+        ),
+
+      investedValue:
+        Number(
+          row.invested_value,
+        ),
+
+      createdAt:
+        row.created_at,
+    }),
+  );
+}
+
+export async function clearPortfolioSnapshots():
+  Promise<void> {
+  await initializeDatabase();
+
+  const db =
+    await getDatabase();
+
+  await db.runAsync(
+    `
+    DELETE FROM portfolio_snapshots
+    `,
   );
 }

@@ -3,16 +3,20 @@ import { useCallback, useState } from 'react';
 
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
   SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 
+import PortfolioChart from '../../components/PortfolioChart';
+
 import {
   getPortfolio,
+  getPortfolioHistory,
+  PortfolioHistoryPoint,
   PortfolioResponse,
 } from '../../services/api';
 
@@ -20,8 +24,14 @@ export default function PortfolioScreen() {
   const [portfolio, setPortfolio] =
     useState<PortfolioResponse | null>(null);
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [history, setHistory] =
+    useState<PortfolioHistoryPoint[]>([]);
+
+  const [loading, setLoading] =
+    useState(true);
+
+  const [error, setError] =
+    useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -34,11 +44,23 @@ export default function PortfolioScreen() {
       setLoading(true);
       setError(null);
 
-      const data = await getPortfolio();
+      const portfolioData =
+        await getPortfolio();
 
-      setPortfolio(data);
-    } catch {
-      setError('Portfeli neizdevās ielādēt.');
+      const historyData =
+        await getPortfolioHistory();
+
+      setPortfolio(portfolioData);
+      setHistory(historyData);
+    } catch (error) {
+      console.error(
+        'Portfolio load error:',
+        error,
+      );
+
+      setError(
+        'Portfeli neizdevās ielādēt.',
+      );
     } finally {
       setLoading(false);
     }
@@ -51,6 +73,10 @@ export default function PortfolioScreen() {
           size="large"
           color="#7267D9"
         />
+
+        <Text style={styles.loadingText}>
+          Ielādē portfeli...
+        </Text>
       </View>
     );
   }
@@ -58,260 +84,587 @@ export default function PortfolioScreen() {
   if (error || !portfolio) {
     return (
       <View style={styles.center}>
-        <Text style={styles.errorText}>
-          {error ?? 'Portfelis nav pieejams.'}
+        <Text style={styles.errorTitle}>
+          Neizdevās ielādēt portfeli
         </Text>
+
+        <Text style={styles.errorText}>
+          {error}
+        </Text>
+
+        <Pressable
+          style={styles.retryButton}
+          onPress={loadPortfolio}
+        >
+          <Text style={styles.retryButtonText}>
+            Mēģināt vēlreiz
+          </Text>
+        </Pressable>
       </View>
     );
   }
 
-  const isProfit =
+  const isPositive =
     portfolio.totalProfitLoss >= 0;
 
-  const isHighRisk =
-    portfolio.riskLevel === 'HIGH';
+  const hasPositions =
+    portfolio.positions.length > 0;
 
   return (
     <SafeAreaView style={styles.page}>
       <View style={styles.phoneShell}>
         <View style={styles.header}>
-          <Text style={styles.headerBrand}>
+          <Text style={styles.brand}>
             augt
           </Text>
 
           <Text style={styles.headerTitle}>
             Portfelis
           </Text>
+
+          <Pressable
+            style={styles.historyHeaderButton}
+            onPress={() =>
+              router.push('/history')
+            }
+          >
+            <Text
+              style={
+                styles.historyHeaderText
+              }
+            >
+              Vēsture
+            </Text>
+          </Pressable>
         </View>
 
-        <FlatList
-          data={portfolio.positions}
-          keyExtractor={(item) => item.symbol}
+        <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.content}
-          ListHeaderComponent={
-            <>
-              <Text style={styles.label}>
-                Portfeļa vērtība
-              </Text>
+          contentContainerStyle={
+            styles.content
+          }
+        >
+          <Text style={styles.eyebrow}>
+            TAVA PORTFEĻA VĒRTĪBA
+          </Text>
 
-              <Text style={styles.totalValue}>
-                {portfolio.totalValue.toFixed(2)} €
+          <Text style={styles.totalValue}>
+            {portfolio.totalValue.toFixed(2)} €
+          </Text>
+
+          <View style={styles.pnlRow}>
+            <View
+              style={[
+                styles.pnlBadge,
+                isPositive
+                  ? styles.positiveBadge
+                  : styles.negativeBadge,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.pnlBadgeText,
+                  isPositive
+                    ? styles.positiveText
+                    : styles.negativeText,
+                ]}
+              >
+                {isPositive ? '+' : ''}
+                {portfolio.totalProfitLoss.toFixed(
+                  2,
+                )}{' '}
+                €
+              </Text>
+            </View>
+
+            <Text
+              style={[
+                styles.pnlPercent,
+                isPositive
+                  ? styles.positiveText
+                  : styles.negativeText,
+              ]}
+            >
+              {isPositive ? '+' : ''}
+              {portfolio.totalProfitLossPercent.toFixed(
+                2,
+              )}
+              %
+            </Text>
+          </View>
+
+          <View style={styles.summaryGrid}>
+            <View style={styles.summaryCard}>
+              <Text
+                style={styles.summaryLabel}
+              >
+                Pieejamā nauda
               </Text>
 
               <Text
-                style={[
-                  styles.totalProfit,
-                  isProfit
-                    ? styles.positive
-                    : styles.negative,
-                ]}
+                style={styles.summaryValue}
               >
-                {isProfit ? '+' : ''}
-                {portfolio.totalProfitLoss.toFixed(2)} €
-                {' · '}
-                {isProfit ? '+' : ''}
-                {portfolio.totalProfitLossPercent.toFixed(2)}%
+                {portfolio.cash.toFixed(2)} €
+              </Text>
+            </View>
+
+            <View style={styles.summaryCard}>
+              <Text
+                style={styles.summaryLabel}
+              >
+                Ieguldīts
               </Text>
 
-              <View style={styles.summaryRow}>
-                <View style={styles.summaryCard}>
-                  <Text style={styles.summaryLabel}>
-                    Virtuālā nauda
-                  </Text>
-
-                  <Text style={styles.summaryValue}>
-                    {portfolio.cash.toFixed(2)} €
-                  </Text>
-                </View>
-
-                <View style={styles.summaryCard}>
-                  <Text style={styles.summaryLabel}>
-                    Ieguldīts
-                  </Text>
-
-                  <Text style={styles.summaryValue}>
-                    {portfolio.investedValue.toFixed(2)} €
-                  </Text>
-                </View>
-              </View>
-
-              <View
-                style={[
-                  styles.riskCard,
-                  isHighRisk
-                    ? styles.riskCardHigh
-                    : styles.riskCardNormal,
-                ]}
+              <Text
+                style={styles.summaryValue}
               >
-                <Text style={styles.riskEyebrow}>
-                  PORTFEĻA KONCENTRĀCIJAS RISKS
-                </Text>
+                {portfolio.investedValue.toFixed(
+                  2,
+                )}{' '}
+                €
+              </Text>
+            </View>
+          </View>
 
-                <Text
-                  style={[
-                    styles.riskTitle,
-                    isHighRisk
-                      ? styles.riskHighText
-                      : styles.riskNormalText,
-                  ]}
-                >
-                  {isHighRisk
-                    ? 'Augsts risks'
-                    : 'Nav augsta koncentrācijas riska'}
-                </Text>
+          <PortfolioChart
+            data={history}
+          />
 
-                <Text style={styles.riskText}>
-                  Lielākā pozīcija veido{' '}
-                  {portfolio.highestConcentration.toFixed(1)}%
-                  {' '}no ieguldītās portfeļa vērtības.
-                </Text>
-
-                <Text style={styles.riskExplanation}>
-                  {isHighRisk
-                    ? 'Vairāk nekā 70% no ieguldītās vērtības atrodas vienā instrumentā. Tas nozīmē, ka portfelis ir mazāk diversificēts.'
-                    : 'Neviena pozīcija nepārsniedz 70% no ieguldītās portfeļa vērtības.'}
-                </Text>
-              </View>
-
-              <Pressable
-                style={styles.historyButton}
-                onPress={() =>
-                  router.push('/history')
+          {hasPositions && (
+            <View style={styles.riskCard}>
+              <View
+                style={
+                  styles.riskHeader
                 }
               >
-                <Text style={styles.historyButtonText}>
-                  Skatīt darījumu vēsturi →
-                </Text>
-              </Pressable>
+                <View>
+                  <Text
+                    style={styles.riskLabel}
+                  >
+                    PORTFEĻA RISKS
+                  </Text>
 
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>
-                  Visas pozīcijas
-                </Text>
+                  <Text
+                    style={styles.riskTitle}
+                  >
+                    {portfolio.riskLevel ===
+                    'HIGH'
+                      ? 'Augsta koncentrācija'
+                      : 'Sabalansēta koncentrācija'}
+                  </Text>
+                </View>
 
-                <Text style={styles.positionCount}>
-                  {portfolio.positions.length}{' '}
-                  {portfolio.positions.length === 1
-                    ? 'aktīvs'
-                    : 'aktīvi'}
+                <View
+                  style={[
+                    styles.riskBadge,
+                    portfolio.riskLevel ===
+                    'HIGH'
+                      ? styles.highRiskBadge
+                      : styles.normalRiskBadge,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.riskBadgeText,
+                      portfolio.riskLevel ===
+                      'HIGH'
+                        ? styles.highRiskText
+                        : styles.normalRiskText,
+                    ]}
+                  >
+                    {portfolio.riskLevel ===
+                    'HIGH'
+                      ? 'Augsts'
+                      : 'Normāls'}
+                  </Text>
+                </View>
+              </View>
+
+              <Text style={styles.riskText}>
+                Lielākā viena instrumenta
+                koncentrācija tavā
+                investētajā portfelī ir{' '}
+                {portfolio.highestConcentration.toFixed(
+                  1,
+                )}
+                %.
+              </Text>
+
+              {portfolio.riskLevel ===
+                'HIGH' && (
+                <Text
+                  style={
+                    styles.riskHint
+                  }
+                >
+                  Liela portfeļa daļa vienā
+                  instrumentā palielina
+                  koncentrācijas risku.
+                  Diversifikācija var palīdzēt
+                  šo risku samazināt.
+                </Text>
+              )}
+            </View>
+          )}
+
+          <View style={styles.sectionHeader}>
+            <Text
+              style={styles.sectionTitle}
+            >
+              Tavas pozīcijas
+            </Text>
+
+            <Text
+              style={styles.sectionCount}
+            >
+              {portfolio.positions.length}
+            </Text>
+          </View>
+
+          {!hasPositions ? (
+            <View style={styles.emptyCard}>
+              <View
+                style={styles.emptyIcon}
+              >
+                <Text
+                  style={styles.emptyIconText}
+                >
+                  +
                 </Text>
               </View>
-            </>
-          }
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <Text style={styles.emptyTitle}>
+
+              <Text
+                style={styles.emptyTitle}
+              >
                 Portfelis vēl ir tukšs
               </Text>
 
-              <Text style={styles.emptyText}>
-                Iegādājies pirmo instrumentu Tirgus sadaļā.
+              <Text
+                style={styles.emptyText}
+              >
+                Atver Tirgus sadaļu un
+                izmēģini savu pirmo virtuālo
+                ieguldījumu.
               </Text>
-            </View>
-          }
-          renderItem={({ item }) => {
-            const positionIsProfit =
-              item.profitLoss >= 0;
 
-            return (
-              <View style={styles.positionCard}>
-                <View style={styles.positionTop}>
-                  <View style={styles.symbolBox}>
-                    <Text style={styles.symbolLetter}>
-                      {item.symbol.charAt(0)}
-                    </Text>
-                  </View>
-
-                  <View style={styles.positionInfo}>
-                    <Text style={styles.symbol}>
-                      {item.symbol}
-                    </Text>
-
-                    <Text style={styles.quantity}>
-                      {item.quantity} vienības
-                    </Text>
-                  </View>
-
-                  <View style={styles.positionRight}>
-                    <Text style={styles.positionValue}>
-                      {item.marketValue.toFixed(2)} €
-                    </Text>
-
-                    <Text
-                      style={[
-                        styles.positionProfit,
-                        positionIsProfit
-                          ? styles.positive
-                          : styles.negative,
-                      ]}
-                    >
-                      {positionIsProfit ? '+' : ''}
-                      {item.profitLoss.toFixed(2)} €
-                      {' · '}
-                      {positionIsProfit ? '+' : ''}
-                      {item.profitLossPercent.toFixed(2)}%
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.divider} />
-
-                <View style={styles.detailsRow}>
-                  <View>
-                    <Text style={styles.detailLabel}>
-                      Vidējā pirkuma cena
-                    </Text>
-
-                    <Text style={styles.detailValue}>
-                      {item.averagePurchasePrice.toFixed(2)} €
-                    </Text>
-                  </View>
-
-                  <View style={styles.detailRight}>
-                    <Text style={styles.detailLabel}>
-                      Tirgus cena
-                    </Text>
-
-                    <Text style={styles.detailValue}>
-                      {item.currentPrice.toFixed(2)} €
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.concentrationRow}>
-                  <Text style={styles.detailLabel}>
-                    Daļa portfelī
-                  </Text>
-
-                  <Text style={styles.concentrationValue}>
-                    {item.concentrationPercent.toFixed(1)}%
-                  </Text>
-                </View>
-
-                <Pressable
-                  style={styles.sellButton}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/trade/sell',
-                      params: {
-                        symbol: item.symbol,
-                        quantity: item.quantity.toString(),
-                        price: item.currentPrice.toString(),
-                        averagePurchasePrice:
-                          item.averagePurchasePrice.toString(),
-                      },
-                    })
+              <Pressable
+                style={
+                  styles.marketButton
+                }
+                onPress={() =>
+                  router.push('/market')
+                }
+              >
+                <Text
+                  style={
+                    styles.marketButtonText
                   }
                 >
-                  <Text style={styles.sellButtonText}>
-                    Pārdot
-                  </Text>
-                </Pressable>
-              </View>
-            );
-          }}
-        />
+                  Atvērt Tirgus sadaļu
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            portfolio.positions.map(
+              (position) => {
+                const positionPositive =
+                  position.profitLoss >= 0;
+
+                return (
+                  <View
+                    key={position.symbol}
+                    style={
+                      styles.positionCard
+                    }
+                  >
+                    <View
+                      style={
+                        styles.positionTop
+                      }
+                    >
+                      <View
+                        style={
+                          styles.positionIdentity
+                        }
+                      >
+                        <View
+                          style={
+                            styles.symbolBox
+                          }
+                        >
+                          <Text
+                            style={
+                              styles.symbolLetter
+                            }
+                          >
+                            {position.symbol.charAt(
+                              0,
+                            )}
+                          </Text>
+                        </View>
+
+                        <View
+                          style={
+                            styles.positionTitleBlock
+                          }
+                        >
+                          <Text
+                            style={
+                              styles.symbol
+                            }
+                          >
+                            {position.symbol}
+                          </Text>
+
+                          <Text
+                            style={
+                              styles.quantity
+                            }
+                          >
+                            {position.quantity}{' '}
+                            {position.quantity ===
+                            1
+                              ? 'vienība'
+                              : 'vienības'}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View
+                        style={
+                          styles.positionValueBlock
+                        }
+                      >
+                        <Text
+                          style={
+                            styles.positionValue
+                          }
+                        >
+                          {position.marketValue.toFixed(
+                            2,
+                          )}{' '}
+                          €
+                        </Text>
+
+                        <Text
+                          style={[
+                            styles.positionPnl,
+                            positionPositive
+                              ? styles.positiveText
+                              : styles.negativeText,
+                          ]}
+                        >
+                          {positionPositive
+                            ? '+'
+                            : ''}
+                          {position.profitLoss.toFixed(
+                            2,
+                          )}{' '}
+                          €
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View
+                      style={
+                        styles.positionDivider
+                      }
+                    />
+
+                    <View
+                      style={
+                        styles.detailRow
+                      }
+                    >
+                      <Text
+                        style={
+                          styles.detailLabel
+                        }
+                      >
+                        Vidējā pirkuma cena
+                      </Text>
+
+                      <Text
+                        style={
+                          styles.detailValue
+                        }
+                      >
+                        {position.averagePurchasePrice.toFixed(
+                          2,
+                        )}{' '}
+                        €
+                      </Text>
+                    </View>
+
+                    <View
+                      style={
+                        styles.detailRow
+                      }
+                    >
+                      <Text
+                        style={
+                          styles.detailLabel
+                        }
+                      >
+                        Pašreizējā cena
+                      </Text>
+
+                      <Text
+                        style={
+                          styles.detailValue
+                        }
+                      >
+                        {position.currentPrice.toFixed(
+                          2,
+                        )}{' '}
+                        €
+                      </Text>
+                    </View>
+
+                    <View
+                      style={
+                        styles.detailRow
+                      }
+                    >
+                      <Text
+                        style={
+                          styles.detailLabel
+                        }
+                      >
+                        P/L
+                      </Text>
+
+                      <Text
+                        style={[
+                          styles.detailValue,
+                          positionPositive
+                            ? styles.positiveText
+                            : styles.negativeText,
+                        ]}
+                      >
+                        {positionPositive
+                          ? '+'
+                          : ''}
+                        {position.profitLossPercent.toFixed(
+                          2,
+                        )}
+                        %
+                      </Text>
+                    </View>
+
+                    <View
+                      style={
+                        styles.detailRow
+                      }
+                    >
+                      <Text
+                        style={
+                          styles.detailLabel
+                        }
+                      >
+                        Portfeļa koncentrācija
+                      </Text>
+
+                      <Text
+                        style={
+                          styles.detailValue
+                        }
+                      >
+                        {position.concentrationPercent.toFixed(
+                          1,
+                        )}
+                        %
+                      </Text>
+                    </View>
+
+                    <Pressable
+                      style={
+                        styles.sellButton
+                      }
+                      onPress={() =>
+                        router.push({
+                          pathname:
+                            '/trade/sell',
+                          params: {
+                            symbol:
+                              position.symbol,
+
+                            quantity:
+                              position.quantity.toString(),
+
+                            price:
+                              position.currentPrice.toString(),
+
+                            averagePurchasePrice:
+                              position.averagePurchasePrice.toString(),
+                          },
+                        })
+                      }
+                    >
+                      <Text
+                        style={
+                          styles.sellButtonText
+                        }
+                      >
+                        Pārdot
+                      </Text>
+                    </Pressable>
+                  </View>
+                );
+              },
+            )
+          )}
+
+          <Pressable
+            style={styles.historyButton}
+            onPress={() =>
+              router.push('/history')
+            }
+          >
+            <View>
+              <Text
+                style={
+                  styles.historyButtonTitle
+                }
+              >
+                Darījumu vēsture
+              </Text>
+
+              <Text
+                style={
+                  styles.historyButtonText
+                }
+              >
+                Apskati savus BUY un SELL
+                darījumus
+              </Text>
+            </View>
+
+            <Text
+              style={styles.historyArrow}
+            >
+              ›
+            </Text>
+          </Pressable>
+
+          <View style={styles.infoCard}>
+            <Text
+              style={styles.infoTitle}
+            >
+              Mācību simulācija
+            </Text>
+
+            <Text
+              style={styles.infoText}
+            >
+              Portfelī izmantota tikai
+              virtuāla nauda. Tirgus cenas
+              var būt aktuālas vai pēdējās
+              ierīcē saglabātās cenas, ja
+              serveris nav pieejams.
+            </Text>
+          </View>
+        </ScrollView>
       </View>
     </SafeAreaView>
   );
@@ -340,10 +693,10 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E9E8EF',
   },
 
-  headerBrand: {
+  brand: {
+    color: '#222138',
     fontSize: 18,
     fontWeight: '700',
-    color: '#222138',
   },
 
   headerTitle: {
@@ -356,125 +709,169 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  content: {
-    padding: 20,
-    paddingBottom: 40,
+  historyHeaderButton: {
+    marginLeft: 'auto',
+    minHeight: 40,
+    justifyContent: 'center',
   },
 
-  label: {
-    color: '#6D6B7D',
-    fontSize: 12,
+  historyHeaderText: {
+    color: '#584DBD',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+
+  content: {
+    padding: 20,
+    paddingBottom: 45,
+  },
+
+  eyebrow: {
+    color: '#9997A6',
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.6,
   },
 
   totalValue: {
-    marginTop: 6,
-    fontSize: 36,
-    fontWeight: '700',
+    marginTop: 7,
     color: '#222138',
+    fontSize: 34,
+    fontWeight: '700',
   },
 
-  totalProfit: {
-    marginTop: 5,
-    fontSize: 13,
-    fontWeight: '600',
+  pnlRow: {
+    marginTop: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
 
-  positive: {
+  pnlBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 9,
+  },
+
+  positiveBadge: {
+    backgroundColor: '#E5F4EE',
+  },
+
+  negativeBadge: {
+    backgroundColor: '#FBECEF',
+  },
+
+  pnlBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+
+  pnlPercent: {
+    marginLeft: 9,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+
+  positiveText: {
     color: '#287A64',
   },
 
-  negative: {
+  negativeText: {
     color: '#B64C5A',
   },
 
-  summaryRow: {
+  summaryGrid: {
+    marginTop: 22,
     flexDirection: 'row',
     gap: 12,
-    marginTop: 24,
   },
 
   summaryCard: {
     flex: 1,
+    minHeight: 88,
+    borderRadius: 17,
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
+    padding: 15,
+    justifyContent: 'center',
   },
 
   summaryLabel: {
     color: '#9997A6',
-    fontSize: 11,
+    fontSize: 10,
   },
 
   summaryValue: {
-    marginTop: 6,
+    marginTop: 7,
     color: '#222138',
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '700',
   },
 
   riskCard: {
     marginTop: 18,
+    padding: 17,
     borderRadius: 18,
-    padding: 18,
+    backgroundColor: '#FFFFFF',
   },
 
-  riskCardNormal: {
-    backgroundColor: '#EAF5F1',
+  riskHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
   },
 
-  riskCardHigh: {
-    backgroundColor: '#FBECEF',
-  },
-
-  riskEyebrow: {
-    fontSize: 10,
+  riskLabel: {
+    color: '#9997A6',
+    fontSize: 9,
     fontWeight: '700',
-    color: '#6D6B7D',
+    letterSpacing: 0.5,
   },
 
   riskTitle: {
-    marginTop: 7,
-    fontSize: 16,
+    marginTop: 5,
+    color: '#222138',
+    fontSize: 14,
     fontWeight: '700',
   },
 
-  riskNormalText: {
-    color: '#287A64',
+  riskBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 9,
   },
 
-  riskHighText: {
+  highRiskBadge: {
+    backgroundColor: '#FBECEF',
+  },
+
+  normalRiskBadge: {
+    backgroundColor: '#E5F4EE',
+  },
+
+  riskBadgeText: {
+    fontSize: 9,
+    fontWeight: '700',
+  },
+
+  highRiskText: {
     color: '#B64C5A',
   },
 
-  riskText: {
-    marginTop: 8,
-    color: '#222138',
-    fontSize: 12,
-    fontWeight: '600',
+  normalRiskText: {
+    color: '#287A64',
   },
 
-  riskExplanation: {
-    marginTop: 5,
+  riskText: {
+    marginTop: 12,
     color: '#6D6B7D',
     fontSize: 11,
     lineHeight: 17,
   },
 
-  historyButton: {
-    marginTop: 16,
-    height: 46,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E9E8EF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  historyButtonText: {
-    color: '#584DBD',
-    fontSize: 12,
-    fontWeight: '700',
+  riskHint: {
+    marginTop: 8,
+    color: '#B64C5A',
+    fontSize: 10,
+    lineHeight: 16,
   },
 
   sectionHeader: {
@@ -491,28 +888,87 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  positionCount: {
+  sectionCount: {
     color: '#584DBD',
-    fontSize: 12,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+
+  emptyCard: {
+    padding: 22,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+  },
+
+  emptyIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#EEECFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  emptyIconText: {
+    color: '#584DBD',
+    fontSize: 22,
     fontWeight: '600',
+  },
+
+  emptyTitle: {
+    marginTop: 13,
+    color: '#222138',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+
+  emptyText: {
+    marginTop: 6,
+    color: '#6D6B7D',
+    fontSize: 11,
+    lineHeight: 17,
+    textAlign: 'center',
+  },
+
+  marketButton: {
+    marginTop: 15,
+    height: 42,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    backgroundColor: '#7267D9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  marketButtonText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
   },
 
   positionCard: {
     marginBottom: 12,
-    padding: 16,
+    padding: 17,
+    borderRadius: 19,
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
   },
 
   positionTop: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+
+  positionIdentity: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
 
   symbolBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 13,
     backgroundColor: '#242342',
     alignItems: 'center',
     justifyContent: 'center',
@@ -520,13 +976,12 @@ const styles = StyleSheet.create({
 
   symbolLetter: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
   },
 
-  positionInfo: {
-    flex: 1,
-    marginLeft: 12,
+  positionTitleBlock: {
+    marginLeft: 11,
   },
 
   symbol: {
@@ -536,40 +991,37 @@ const styles = StyleSheet.create({
   },
 
   quantity: {
-    marginTop: 2,
+    marginTop: 3,
     color: '#6D6B7D',
-    fontSize: 11,
+    fontSize: 10,
   },
 
-  positionRight: {
+  positionValueBlock: {
     alignItems: 'flex-end',
   },
 
   positionValue: {
     color: '#222138',
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
   },
 
-  positionProfit: {
+  positionPnl: {
     marginTop: 3,
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 10,
+    fontWeight: '700',
   },
 
-  divider: {
+  positionDivider: {
+    marginVertical: 15,
     height: 1,
     backgroundColor: '#E9E8EF',
-    marginVertical: 14,
   },
 
-  detailsRow: {
+  detailRow: {
+    marginTop: 8,
     flexDirection: 'row',
     justifyContent: 'space-between',
-  },
-
-  detailRight: {
-    alignItems: 'flex-end',
   },
 
   detailLabel: {
@@ -578,22 +1030,9 @@ const styles = StyleSheet.create({
   },
 
   detailValue: {
-    marginTop: 3,
-    color: '#6D6B7D',
-    fontSize: 11,
+    color: '#222138',
+    fontSize: 10,
     fontWeight: '600',
-  },
-
-  concentrationRow: {
-    marginTop: 14,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-
-  concentrationValue: {
-    color: '#584DBD',
-    fontSize: 11,
-    fontWeight: '700',
   },
 
   sellButton: {
@@ -608,34 +1047,96 @@ const styles = StyleSheet.create({
 
   sellButtonText: {
     color: '#584DBD',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+
+  historyButton: {
+    marginTop: 18,
+    minHeight: 76,
+    padding: 17,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+
+  historyButtonTitle: {
+    color: '#222138',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+
+  historyButtonText: {
+    marginTop: 4,
+    color: '#6D6B7D',
+    fontSize: 10,
+  },
+
+  historyArrow: {
+    color: '#584DBD',
+    fontSize: 26,
+  },
+
+  infoCard: {
+    marginTop: 18,
+    padding: 16,
+    borderRadius: 17,
+    backgroundColor: '#EEECFF',
+  },
+
+  infoTitle: {
+    color: '#584DBD',
     fontSize: 12,
     fontWeight: '700',
   },
 
-  empty: {
-    marginTop: 30,
-    alignItems: 'center',
-  },
-
-  emptyTitle: {
-    color: '#222138',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-
-  emptyText: {
+  infoText: {
     marginTop: 5,
     color: '#6D6B7D',
-    fontSize: 12,
+    fontSize: 11,
+    lineHeight: 17,
   },
 
   center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: '#F7F7FB',
+    padding: 20,
+  },
+
+  loadingText: {
+    marginTop: 10,
+    color: '#6D6B7D',
+    fontSize: 12,
+  },
+
+  errorTitle: {
+    color: '#222138',
+    fontSize: 17,
+    fontWeight: '700',
   },
 
   errorText: {
+    marginTop: 6,
     color: '#B64C5A',
+    fontSize: 12,
+  },
+
+  retryButton: {
+    marginTop: 16,
+    height: 44,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    backgroundColor: '#7267D9',
+    justifyContent: 'center',
+  },
+
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

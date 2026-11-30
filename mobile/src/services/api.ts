@@ -3,8 +3,10 @@ import {
   getLocalPortfolio,
   getLocalPositions,
   getLocalTrades,
+  getPortfolioSnapshots,
   initializeDatabase,
   saveInstrumentCache,
+  savePortfolioSnapshot,
 } from './database';
 
 import {
@@ -29,7 +31,9 @@ export type Instrument = {
   updatedAt?: number;
 };
 
-export type MarketDataSource = 'LIVE' | 'CACHE';
+export type MarketDataSource =
+  | 'LIVE'
+  | 'CACHE';
 
 export type InstrumentsResult = {
   instruments: Instrument[];
@@ -37,15 +41,18 @@ export type InstrumentsResult = {
   lastUpdated: string;
 };
 
-const API_URL = 'http://localhost:3000';
+const API_URL =
+  'http://localhost:3000';
 
-export async function getInstruments(): Promise<InstrumentsResult> {
+export async function getInstruments():
+  Promise<InstrumentsResult> {
   await initializeDatabase();
 
   try {
-    const response = await fetch(
-      `${API_URL}/instruments`,
-    );
+    const response =
+      await fetch(
+        `${API_URL}/instruments`,
+      );
 
     if (!response.ok) {
       throw new Error(
@@ -53,21 +60,34 @@ export async function getInstruments(): Promise<InstrumentsResult> {
       );
     }
 
-    const instruments =
-      (await response.json()) as Instrument[];
+const instruments: Instrument[] =
+  await response.json();
 
-    const now = new Date().toISOString();
+    const now =
+      new Date().toISOString();
 
     await saveInstrumentCache(
-      instruments.map((instrument) => ({
-        symbol: instrument.symbol,
-        name: instrument.name,
-        type: instrument.type,
-        price: instrument.price,
-        changePercent:
-          instrument.changePercent,
-        updatedAt: now,
-      })),
+      instruments.map(
+        (instrument) => ({
+          symbol:
+            instrument.symbol,
+
+          name:
+            instrument.name,
+
+          type:
+            instrument.type,
+
+          price:
+            instrument.price,
+
+          changePercent:
+            instrument.changePercent,
+
+          updatedAt:
+            now,
+        }),
+      ),
     );
 
     return {
@@ -85,19 +105,33 @@ export async function getInstruments(): Promise<InstrumentsResult> {
 
     const lastUpdated =
       cached
-        .map((item) => item.updatedAt)
+        .map(
+          (item) =>
+            item.updatedAt,
+        )
         .sort()
         .reverse()[0];
 
-    const instruments: Instrument[] =
-      cached.map((instrument) => ({
-        symbol: instrument.symbol,
-        name: instrument.name,
-        type: instrument.type,
-        price: instrument.price,
-        changePercent:
-          instrument.changePercent,
-      }));
+    const instruments:
+      Instrument[] =
+        cached.map(
+          (instrument) => ({
+            symbol:
+              instrument.symbol,
+
+            name:
+              instrument.name,
+
+            type:
+              instrument.type,
+
+            price:
+              instrument.price,
+
+            changePercent:
+              instrument.changePercent,
+          }),
+        );
 
     return {
       instruments,
@@ -105,6 +139,18 @@ export async function getInstruments(): Promise<InstrumentsResult> {
       lastUpdated,
     };
   }
+}
+
+/* =========================================================
+   AVAILABLE CASH
+   ========================================================= */
+
+export async function getAvailableCash():
+  Promise<number> {
+  const portfolio =
+    await getLocalPortfolio();
+
+  return portfolio.cashBalance;
 }
 
 /* =========================================================
@@ -137,15 +183,27 @@ export async function buyInstrument(
     );
 
   return {
-    success: result.success,
-    symbol: result.symbol,
-    quantity: result.quantity,
-    price: result.price,
-    total: result.total,
+    success:
+      result.success,
+
+    symbol:
+      result.symbol,
+
+    quantity:
+      result.quantity,
+
+    price:
+      result.price,
+
+    total:
+      result.total,
+
     remainingCash:
       result.remainingCash,
+
     positionQuantity:
       result.positionQuantity,
+
     averagePurchasePrice:
       result.averagePurchasePrice,
   };
@@ -181,22 +239,34 @@ export async function sellInstrument(
     );
 
   return {
-    success: result.success,
-    symbol: result.symbol,
-    quantity: result.quantity,
-    price: result.price,
-    total: result.total,
+    success:
+      result.success,
+
+    symbol:
+      result.symbol,
+
+    quantity:
+      result.quantity,
+
+    price:
+      result.price,
+
+    total:
+      result.total,
+
     realizedProfitLoss:
       result.realizedProfitLoss,
+
     remainingCash:
       result.remainingCash,
+
     remainingQuantity:
       result.remainingQuantity,
   };
 }
 
 /* =========================================================
-   PORTFOLIO
+   PORTFOLIO TYPES
    ========================================================= */
 
 export type PortfolioPosition = {
@@ -218,11 +288,19 @@ export type PortfolioResponse = {
   totalProfitLoss: number;
   totalProfitLossPercent: number;
   highestConcentration: number;
-  riskLevel: 'HIGH' | 'NORMAL';
-  positions: PortfolioPosition[];
+  riskLevel:
+    | 'HIGH'
+    | 'NORMAL';
+  positions:
+    PortfolioPosition[];
 };
 
-export async function getPortfolio(): Promise<PortfolioResponse> {
+/* =========================================================
+   PORTFOLIO
+   ========================================================= */
+
+export async function getPortfolio():
+  Promise<PortfolioResponse> {
   await initializeDatabase();
 
   const portfolio =
@@ -231,17 +309,39 @@ export async function getPortfolio(): Promise<PortfolioResponse> {
   const localPositions =
     await getLocalPositions();
 
-  if (localPositions.length === 0) {
+  if (
+    localPositions.length === 0
+  ) {
+    await savePortfolioSnapshot(
+      portfolio.cashBalance,
+      portfolio.cashBalance,
+      0,
+    );
+
     return {
-      cash: portfolio.cashBalance,
-      investedValue: 0,
+      cash:
+        portfolio.cashBalance,
+
+      investedValue:
+        0,
+
       totalValue:
         portfolio.cashBalance,
-      totalProfitLoss: 0,
-      totalProfitLossPercent: 0,
-      highestConcentration: 0,
-      riskLevel: 'NORMAL',
-      positions: [],
+
+      totalProfitLoss:
+        0,
+
+      totalProfitLossPercent:
+        0,
+
+      highestConcentration:
+        0,
+
+      riskLevel:
+        'NORMAL',
+
+      positions:
+        [],
     };
   }
 
@@ -259,87 +359,102 @@ export async function getPortfolio(): Promise<PortfolioResponse> {
     );
 
   const preliminaryPositions =
-    localPositions.map((position) => {
-      const currentPrice =
-        priceMap.get(
-          position.symbol,
-        ) ??
-        position.averagePurchasePrice;
+    localPositions.map(
+      (position) => {
+        const currentPrice =
+          priceMap.get(
+            position.symbol,
+          ) ??
+          position
+            .averagePurchasePrice;
 
-      const marketValue =
-        position.quantity *
-        currentPrice;
+        const marketValue =
+          position.quantity *
+          currentPrice;
 
-      const investedCost =
-        position.quantity *
-        position.averagePurchasePrice;
+        const investedCost =
+          position.quantity *
+          position
+            .averagePurchasePrice;
 
-      const profitLoss =
-        marketValue -
-        investedCost;
+        const profitLoss =
+          marketValue -
+          investedCost;
 
-      const profitLossPercent =
-        investedCost === 0
-          ? 0
-          : (
-              profitLoss /
-              investedCost
-            ) * 100;
+        const profitLossPercent =
+          investedCost === 0
+            ? 0
+            : (
+                profitLoss /
+                investedCost
+              ) * 100;
 
-      return {
-        symbol:
-          position.symbol,
+        return {
+          symbol:
+            position.symbol,
 
-        quantity:
-          position.quantity,
+          quantity:
+            position.quantity,
 
-        currentPrice,
+          currentPrice,
 
-        averagePurchasePrice:
-          position.averagePurchasePrice,
+          averagePurchasePrice:
+            position
+              .averagePurchasePrice,
 
-        marketValue,
+          marketValue,
 
-        investedCost,
+          investedCost,
 
-        profitLoss,
+          profitLoss,
 
-        profitLossPercent,
+          profitLossPercent,
 
-        concentrationPercent: 0,
-      };
-    });
+          concentrationPercent:
+            0,
+        };
+      },
+    );
 
   const investedValue =
     preliminaryPositions.reduce(
-      (sum, position) =>
+      (
+        sum,
+        position,
+      ) =>
         sum +
         position.marketValue,
+
       0,
     );
 
   const investedCost =
     preliminaryPositions.reduce(
-      (sum, position) =>
+      (
+        sum,
+        position,
+      ) =>
         sum +
         position.investedCost,
+
       0,
     );
 
-  const positions: PortfolioPosition[] =
-    preliminaryPositions.map(
-      (position) => ({
-        ...position,
+  const positions:
+    PortfolioPosition[] =
+      preliminaryPositions.map(
+        (position) => ({
+          ...position,
 
-        concentrationPercent:
-          investedValue === 0
-            ? 0
-            : (
-                position.marketValue /
-                investedValue
-              ) * 100,
-      }),
-    );
+          concentrationPercent:
+            investedValue === 0
+              ? 0
+              : (
+                  position.marketValue /
+                  investedValue
+                ) * 100,
+        }),
+      );
 
   const totalProfitLoss =
     investedValue -
@@ -359,11 +474,16 @@ export async function getPortfolio(): Promise<PortfolioResponse> {
 
   const highestConcentration =
     positions.reduce(
-      (highest, position) =>
+      (
+        highest,
+        position,
+      ) =>
         Math.max(
           highest,
-          position.concentrationPercent,
+          position
+            .concentrationPercent,
         ),
+
       0,
     );
 
@@ -372,6 +492,12 @@ export async function getPortfolio(): Promise<PortfolioResponse> {
       highestConcentration > 50
         ? 'HIGH'
         : 'NORMAL';
+
+  await savePortfolioSnapshot(
+    totalValue,
+    portfolio.cashBalance,
+    investedValue,
+  );
 
   return {
     cash:
@@ -394,12 +520,14 @@ export async function getPortfolio(): Promise<PortfolioResponse> {
 }
 
 /* =========================================================
-   HISTORY
+   TRADE HISTORY
    ========================================================= */
 
 export type TradeHistoryItem = {
   id: number;
-  type: 'BUY' | 'SELL';
+  type:
+    | 'BUY'
+    | 'SELL';
   symbol: string;
   quantity: number;
   price: number;
@@ -408,28 +536,74 @@ export type TradeHistoryItem = {
   createdAt: string;
 };
 
-export async function getTradeHistory(): Promise<
-  TradeHistoryItem[]
-> {
+export async function getTradeHistory():
+  Promise<TradeHistoryItem[]> {
   const trades =
     await getLocalTrades();
 
-  return trades.map((trade) => ({
-    id: trade.id,
-    type: trade.type,
-    symbol: trade.symbol,
-    quantity: trade.quantity,
-    price: trade.price,
-    total: trade.total,
-    realizedProfitLoss:
-      trade.realizedProfitLoss,
-    createdAt: trade.createdAt,
-  }));
+  return trades.map(
+    (trade) => ({
+      id:
+        trade.id,
+
+      type:
+        trade.type,
+
+      symbol:
+        trade.symbol,
+
+      quantity:
+        trade.quantity,
+
+      price:
+        trade.price,
+
+      total:
+        trade.total,
+
+      realizedProfitLoss:
+        trade
+          .realizedProfitLoss,
+
+      createdAt:
+        trade.createdAt,
+    }),
+  );
 }
 
-export async function getAvailableCash(): Promise<number> {
-  const portfolio =
-    await getLocalPortfolio();
+/* =========================================================
+   PORTFOLIO HISTORY
+   ========================================================= */
 
-  return portfolio.cashBalance;
+export type PortfolioHistoryPoint = {
+  id: number;
+  totalValue: number;
+  cashBalance: number;
+  investedValue: number;
+  createdAt: string;
+};
+
+export async function getPortfolioHistory():
+  Promise<PortfolioHistoryPoint[]> {
+  const snapshots =
+    await getPortfolioSnapshots();
+
+  return snapshots.map(
+    (snapshot) => ({
+      id:
+        snapshot.id,
+
+      totalValue:
+        snapshot.totalValue,
+
+      cashBalance:
+        snapshot.cashBalance,
+
+      investedValue:
+        snapshot.investedValue,
+
+      createdAt:
+        snapshot.createdAt,
+    }),
+  );
 }
