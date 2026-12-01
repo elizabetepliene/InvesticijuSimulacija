@@ -15,10 +15,6 @@ import {
   sellLocalInstrument,
 } from './localTrading';
 
-/* =========================================================
-   TYPES
-   ========================================================= */
-
 export type InstrumentType =
   | 'STOCK'
   | 'ETF';
@@ -55,11 +51,11 @@ export type InstrumentsResult = {
   instruments: Instrument[];
   source: MarketDataSource;
   lastUpdated: string;
-};
+  hasMore: boolean;
 
-/* =========================================================
-   CONFIG
-   ========================================================= */
+  // cik kataloga ierakstu tika iziets
+  processedCount: number;
+};
 
 const API_URL =
   'http://localhost:3000';
@@ -69,11 +65,14 @@ const API_URL =
    ========================================================= */
 
 export async function getInstrumentCatalog(
-  limit = 100,
-): Promise<InstrumentCatalogItem[]> {
+  limit = 20,
+  offset = 0,
+): Promise<
+  InstrumentCatalogItem[]
+> {
   const response =
     await fetch(
-      `${API_URL}/instruments?limit=${limit}`,
+      `${API_URL}/instruments?limit=${limit}&offset=${offset}`,
     );
 
   if (!response.ok) {
@@ -82,8 +81,9 @@ export async function getInstrumentCatalog(
     );
   }
 
-  const data: InstrumentCatalogItem[] =
-    await response.json();
+  const data:
+    InstrumentCatalogItem[] =
+      await response.json();
 
   return data;
 }
@@ -95,12 +95,15 @@ export async function getInstrumentCatalog(
 export async function searchInstruments(
   query: string,
   limit = 50,
-): Promise<InstrumentCatalogItem[]> {
+  offset = 0,
+): Promise<
+  InstrumentCatalogItem[]
+> {
   const response =
     await fetch(
       `${API_URL}/instruments/search?q=${encodeURIComponent(
         query,
-      )}&limit=${limit}`,
+      )}&limit=${limit}&offset=${offset}`,
     );
 
   if (!response.ok) {
@@ -109,10 +112,46 @@ export async function searchInstruments(
     );
   }
 
-  const data: InstrumentCatalogItem[] =
-    await response.json();
+  const data:
+    InstrumentCatalogItem[] =
+      await response.json();
 
   return data;
+}
+
+export async function searchMarketInstruments(
+  query: string,
+  limit = 10,
+): Promise<Instrument[]> {
+  const catalog =
+    await searchInstruments(
+      query,
+      limit,
+      0,
+    );
+
+  const results =
+    await Promise.allSettled(
+      catalog.map(
+        (instrument) =>
+          getInstrumentQuote(
+            instrument.symbol,
+          ),
+      ),
+    );
+
+  return results
+    .filter(
+      (
+        result,
+      ): result is PromiseFulfilledResult<Instrument> =>
+        result.status ===
+        'fulfilled',
+    )
+    .map(
+      (result) =>
+        result.value,
+    );
 }
 
 /* =========================================================
@@ -135,34 +174,30 @@ export async function getInstrumentQuote(
     );
   }
 
-  const instrument: Instrument =
-    await response.json();
+  const instrument:
+    Instrument =
+      await response.json();
 
   return instrument;
 }
 
 /* =========================================================
-   MARKET LIST
+   MARKET PAGE
    ========================================================= */
 
-export async function getInstruments():
-  Promise<InstrumentsResult> {
+export async function getMarketPage(
+  offset = 0,
+  limit = 20,
+): Promise<InstrumentsResult> {
   await initializeDatabase();
 
   try {
-    /*
-     * Paņemam katalogu no backend.
-     * Sākumā tikai pirmos 50,
-     * lai nesistu Finnhub ar simtiem quote.
-     */
     const catalog =
       await getInstrumentCatalog(
-        50,
+        limit,
+        offset,
       );
 
-    /*
-     * Ielādējam cenas paralēli.
-     */
     const quotes =
       await Promise.allSettled(
         catalog.map(
@@ -187,53 +222,74 @@ export async function getInstruments():
             result.value,
         );
 
-    if (
-      instruments.length === 0
-    ) {
-      throw new Error(
-        'Nav pieejamu cenu datu.',
-      );
-    }
-
     const now =
       new Date().toISOString();
 
-    await saveInstrumentCache(
-      instruments.map(
-        (instrument) => ({
-          symbol:
-            instrument.symbol,
+    if (
+      instruments.length >
+      0
+    ) {
+      await saveInstrumentCache(
+        instruments.map(
+          (instrument) => ({
+            symbol:
+              instrument.symbol,
 
-          name:
-            instrument.name,
+            name:
+              instrument.name,
 
-          type:
-            instrument.type,
+            type:
+              instrument.type,
 
-          price:
-            instrument.price,
+            price:
+              instrument.price,
 
-          changePercent:
-            instrument.changePercent,
+            changePercent:
+              instrument.changePercent,
 
-          updatedAt:
-            now,
-        }),
-      ),
-    );
+            updatedAt:
+              now,
+          }),
+        ),
+      );
+    }
 
     return {
       instruments,
-      source: 'LIVE',
-      lastUpdated: now,
+
+      source:
+        'LIVE',
+
+      lastUpdated:
+        now,
+
+      hasMore:
+        catalog.length ===
+        limit,
+
+      processedCount:
+        catalog.length,
     };
   } catch (error) {
+    console.error(
+      'getMarketPage error:',
+      error,
+    );
+
     const cached =
       await getCachedInstruments();
 
-    if (cached.length === 0) {
+    if (
+      cached.length === 0
+    ) {
       throw error;
     }
+
+    const page =
+      cached.slice(
+        offset,
+        offset + limit,
+      );
 
     const lastUpdated =
       cached
@@ -246,7 +302,7 @@ export async function getInstruments():
 
     return {
       instruments:
-        cached.map(
+        page.map(
           (instrument) => ({
             symbol:
               instrument.symbol,
@@ -269,12 +325,31 @@ export async function getInstruments():
         'CACHE',
 
       lastUpdated,
+
+      hasMore:
+        cached.length >
+        offset + limit,
+
+      processedCount:
+        page.length,
     };
   }
 }
 
 /* =========================================================
-   AVAILABLE CASH
+   INITIAL MARKET
+   ========================================================= */
+
+export async function getInstruments():
+  Promise<InstrumentsResult> {
+  return getMarketPage(
+    0,
+    20,
+  );
+}
+
+/* =========================================================
+   CASH
    ========================================================= */
 
 export async function getAvailableCash():
@@ -398,7 +473,7 @@ export async function sellInstrument(
 }
 
 /* =========================================================
-   PORTFOLIO TYPES
+   PORTFOLIO
    ========================================================= */
 
 export type PortfolioPosition = {
@@ -428,10 +503,6 @@ export type PortfolioResponse = {
   positions:
     PortfolioPosition[];
 };
-
-/* =========================================================
-   PORTFOLIO
-   ========================================================= */
 
 export async function getPortfolio():
   Promise<PortfolioResponse> {
@@ -479,11 +550,6 @@ export async function getPortfolio():
     };
   }
 
-  /*
-   * Portfelim nevajag visu market katalogu.
-   * Ielādējam tikai to instrumentu cenas,
-   * kas lietotājam jau ir portfelī.
-   */
   const quoteResults =
     await Promise.allSettled(
       localPositions.map(
@@ -581,11 +647,8 @@ export async function getPortfolio():
               .averagePurchasePrice,
 
           marketValue,
-
           investedCost,
-
           profitLoss,
-
           profitLossPercent,
 
           concentrationPercent:
@@ -602,7 +665,6 @@ export async function getPortfolio():
       ) =>
         sum +
         position.marketValue,
-
       0,
     );
 
@@ -614,7 +676,6 @@ export async function getPortfolio():
       ) =>
         sum +
         position.investedCost,
-
       0,
     );
 
@@ -661,13 +722,13 @@ export async function getPortfolio():
           position
             .concentrationPercent,
         ),
-
       0,
     );
 
   const riskLevel:
     'HIGH' | 'NORMAL' =
-      highestConcentration > 50
+      highestConcentration >
+      50
         ? 'HIGH'
         : 'NORMAL';
 
@@ -682,17 +743,11 @@ export async function getPortfolio():
       portfolio.cashBalance,
 
     investedValue,
-
     totalValue,
-
     totalProfitLoss,
-
     totalProfitLossPercent,
-
     highestConcentration,
-
     riskLevel,
-
     positions,
   };
 }
@@ -761,7 +816,9 @@ export type PortfolioHistoryPoint = {
 };
 
 export async function getPortfolioHistory():
-  Promise<PortfolioHistoryPoint[]> {
+  Promise<
+    PortfolioHistoryPoint[]
+  > {
   const snapshots =
     await getPortfolioSnapshots();
 

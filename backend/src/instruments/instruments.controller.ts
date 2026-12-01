@@ -2,7 +2,6 @@ import {
   Controller,
   Get,
   Param,
-  ParseIntPipe,
   Query,
 } from '@nestjs/common';
 
@@ -21,17 +20,24 @@ export class InstrumentsController {
   async getCatalog(
     @Query('limit')
     limit?: string,
+
+    @Query('offset')
+    offset?: string,
   ) {
     const parsedLimit =
-      limit
-        ? Number(limit)
-        : 100;
+      Number(limit ?? 50);
+
+    const parsedOffset =
+      Number(offset ?? 0);
 
     return this.instrumentsService.searchCatalog(
       '',
       Number.isFinite(parsedLimit)
         ? parsedLimit
-        : 100,
+        : 50,
+      Number.isFinite(parsedOffset)
+        ? parsedOffset
+        : 0,
     );
   }
 
@@ -42,17 +48,24 @@ export class InstrumentsController {
 
     @Query('limit')
     limit?: string,
+
+    @Query('offset')
+    offset?: string,
   ) {
     const parsedLimit =
-      limit
-        ? Number(limit)
-        : 50;
+      Number(limit ?? 50);
+
+    const parsedOffset =
+      Number(offset ?? 0);
 
     return this.instrumentsService.searchCatalog(
       query,
       Number.isFinite(parsedLimit)
         ? parsedLimit
         : 50,
+      Number.isFinite(parsedOffset)
+        ? parsedOffset
+        : 0,
     );
   }
 

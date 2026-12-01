@@ -84,20 +84,13 @@ export class InstrumentsService {
       ConfigService,
   ) {}
 
-  /* =======================================================
-     CATALOG
-     ======================================================= */
-
   async getCatalog():
-    Promise<
-      InstrumentCatalogItem[]
-    > {
+    Promise<InstrumentCatalogItem[]> {
     const now = Date.now();
 
     if (
       this.catalogCache &&
-      now -
-        this.catalogCacheTimestamp <
+      now - this.catalogCacheTimestamp <
         this.catalogCacheDurationMs
     ) {
       return this.catalogCache;
@@ -159,11 +152,6 @@ export class InstrumentsService {
               return null;
             }
 
-            /*
-             * Izlaižam warrantus,
-             * units, preferred u.c.
-             * sarežģītus tickerus.
-             */
             if (
               !/^[A-Z]{1,6}$/.test(
                 symbol,
@@ -189,10 +177,6 @@ export class InstrumentsService {
             item !== null,
         );
 
-    /*
-     * Noņemam iespējamos
-     * dublikātus pēc symbol.
-     */
     const uniqueCatalog =
       Array.from(
         new Map(
@@ -221,9 +205,53 @@ export class InstrumentsService {
     return uniqueCatalog;
   }
 
-  /* =======================================================
-     QUOTE
-     ======================================================= */
+  async searchCatalog(
+    query = '',
+    limit = 50,
+    offset = 0,
+  ): Promise<
+    InstrumentCatalogItem[]
+  > {
+    const catalog =
+      await this.getCatalog();
+
+    const normalizedQuery =
+      query
+        .trim()
+        .toLowerCase();
+
+    const safeLimit =
+      Math.min(
+        Math.max(limit, 1),
+        100,
+      );
+
+    const safeOffset =
+      Math.max(offset, 0);
+
+    const filtered =
+      normalizedQuery
+        ? catalog.filter(
+            (instrument) =>
+              instrument.symbol
+                .toLowerCase()
+                .includes(
+                  normalizedQuery,
+                ) ||
+              instrument.name
+                .toLowerCase()
+                .includes(
+                  normalizedQuery,
+                ),
+          )
+        : catalog;
+
+    return filtered.slice(
+      safeOffset,
+      safeOffset +
+        safeLimit,
+    );
+  }
 
   async getQuote(
     symbol: string,
@@ -348,61 +376,6 @@ export class InstrumentsService {
     return result;
   }
 
-  /* =======================================================
-     SEARCH
-     ======================================================= */
-
-  async searchCatalog(
-    query: string,
-    limit = 50,
-  ): Promise<
-    InstrumentCatalogItem[]
-  > {
-    const catalog =
-      await this.getCatalog();
-
-    const normalizedQuery =
-      query
-        .trim()
-        .toLowerCase();
-
-    const safeLimit =
-      Math.min(
-        Math.max(limit, 1),
-        100,
-      );
-
-    if (!normalizedQuery) {
-      return catalog.slice(
-        0,
-        safeLimit,
-      );
-    }
-
-    return catalog
-      .filter(
-        (instrument) =>
-          instrument.symbol
-            .toLowerCase()
-            .includes(
-              normalizedQuery,
-            ) ||
-          instrument.name
-            .toLowerCase()
-            .includes(
-              normalizedQuery,
-            ),
-      )
-      .slice(
-        0,
-        safeLimit,
-      );
-  }
-
-  /* =======================================================
-     HELPERS
-     ======================================================= */
-
   private getApiKey():
     string {
     const apiKey =
@@ -432,20 +405,14 @@ export class InstrumentsService {
     if (
       normalized.includes(
         'common stock',
-      ) ||
-      normalized ===
-        'common stock'
+      )
     ) {
       return 'STOCK';
     }
 
     if (
-      normalized.includes(
-        'etp',
-      ) ||
-      normalized.includes(
-        'etf',
-      )
+      normalized.includes('etp') ||
+      normalized.includes('etf')
     ) {
       return 'ETF';
     }
