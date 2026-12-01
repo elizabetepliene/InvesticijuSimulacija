@@ -16,19 +16,34 @@ import {
 } from './localTrading';
 
 /* =========================================================
-   MARKET
+   TYPES
    ========================================================= */
+
+export type InstrumentType =
+  | 'STOCK'
+  | 'ETF';
+
+export type InstrumentCatalogItem = {
+  symbol: string;
+  name: string;
+  type: InstrumentType;
+  currency: string;
+};
 
 export type Instrument = {
   symbol: string;
   name: string;
-  type: 'STOCK' | 'ETF';
+  type: InstrumentType;
+  currency?: string;
+
   price: number;
   changePercent: number;
+
   previousClose?: number;
   dayHigh?: number;
   dayLow?: number;
   openPrice?: number;
+
   updatedAt?: number;
 };
 
@@ -42,27 +57,143 @@ export type InstrumentsResult = {
   lastUpdated: string;
 };
 
+/* =========================================================
+   CONFIG
+   ========================================================= */
+
 const API_URL =
   'http://localhost:3000';
+
+/* =========================================================
+   CATALOG
+   ========================================================= */
+
+export async function getInstrumentCatalog(
+  limit = 100,
+): Promise<InstrumentCatalogItem[]> {
+  const response =
+    await fetch(
+      `${API_URL}/instruments?limit=${limit}`,
+    );
+
+  if (!response.ok) {
+    throw new Error(
+      'Neizdevās ielādēt instrumentu katalogu.',
+    );
+  }
+
+  const data: InstrumentCatalogItem[] =
+    await response.json();
+
+  return data;
+}
+
+/* =========================================================
+   SEARCH
+   ========================================================= */
+
+export async function searchInstruments(
+  query: string,
+  limit = 50,
+): Promise<InstrumentCatalogItem[]> {
+  const response =
+    await fetch(
+      `${API_URL}/instruments/search?q=${encodeURIComponent(
+        query,
+      )}&limit=${limit}`,
+    );
+
+  if (!response.ok) {
+    throw new Error(
+      'Neizdevās meklēt instrumentus.',
+    );
+  }
+
+  const data: InstrumentCatalogItem[] =
+    await response.json();
+
+  return data;
+}
+
+/* =========================================================
+   QUOTE
+   ========================================================= */
+
+export async function getInstrumentQuote(
+  symbol: string,
+): Promise<Instrument> {
+  const response =
+    await fetch(
+      `${API_URL}/instruments/${encodeURIComponent(
+        symbol,
+      )}`,
+    );
+
+  if (!response.ok) {
+    throw new Error(
+      `Neizdevās ielādēt ${symbol} cenu.`,
+    );
+  }
+
+  const instrument: Instrument =
+    await response.json();
+
+  return instrument;
+}
+
+/* =========================================================
+   MARKET LIST
+   ========================================================= */
 
 export async function getInstruments():
   Promise<InstrumentsResult> {
   await initializeDatabase();
 
   try {
-    const response =
-      await fetch(
-        `${API_URL}/instruments`,
+    /*
+     * Paņemam katalogu no backend.
+     * Sākumā tikai pirmos 50,
+     * lai nesistu Finnhub ar simtiem quote.
+     */
+    const catalog =
+      await getInstrumentCatalog(
+        50,
       );
 
-    if (!response.ok) {
+    /*
+     * Ielādējam cenas paralēli.
+     */
+    const quotes =
+      await Promise.allSettled(
+        catalog.map(
+          (instrument) =>
+            getInstrumentQuote(
+              instrument.symbol,
+            ),
+        ),
+      );
+
+    const instruments =
+      quotes
+        .filter(
+          (
+            result,
+          ): result is PromiseFulfilledResult<Instrument> =>
+            result.status ===
+            'fulfilled',
+        )
+        .map(
+          (result) =>
+            result.value,
+        );
+
+    if (
+      instruments.length === 0
+    ) {
       throw new Error(
-        'Neizdevās ielādēt instrumentus',
+        'Nav pieejamu cenu datu.',
       );
     }
-
-    const instruments: Instrument[] =
-      await response.json();
 
     const now =
       new Date().toISOString();
@@ -113,8 +244,8 @@ export async function getInstruments():
         .sort()
         .reverse()[0];
 
-    const instruments:
-      Instrument[] =
+    return {
+      instruments:
         cached.map(
           (instrument) => ({
             symbol:
@@ -132,11 +263,11 @@ export async function getInstruments():
             changePercent:
               instrument.changePercent,
           }),
-        );
+        ),
 
-    return {
-      instruments,
-      source: 'CACHE',
+      source:
+        'CACHE',
+
       lastUpdated,
     };
   }
@@ -289,9 +420,11 @@ export type PortfolioResponse = {
   totalProfitLoss: number;
   totalProfitLossPercent: number;
   highestConcentration: number;
+
   riskLevel:
     | 'HIGH'
     | 'NORMAL';
+
   positions:
     PortfolioPosition[];
 };
@@ -346,15 +479,50 @@ export async function getPortfolio():
     };
   }
 
-  const market =
-    await getInstruments();
+  /*
+   * Portfelim nevajag visu market katalogu.
+   * Ielādējam tikai to instrumentu cenas,
+   * kas lietotājam jau ir portfelī.
+   */
+  const quoteResults =
+    await Promise.allSettled(
+      localPositions.map(
+        (position) =>
+          getInstrumentQuote(
+            position.symbol,
+          ),
+      ),
+    );
 
-  const priceMap =
-    new Map<string, number>(
-      market.instruments.map(
-        (instrument) => [
-          instrument.symbol,
-          instrument.price,
+  const quoteMap =
+    new Map<
+      string,
+      Instrument
+    >();
+
+  quoteResults.forEach(
+    (result) => {
+      if (
+        result.status ===
+        'fulfilled'
+      ) {
+        quoteMap.set(
+          result.value.symbol,
+          result.value,
+        );
+      }
+    },
+  );
+
+  const cached =
+    await getCachedInstruments();
+
+  const cachedMap =
+    new Map(
+      cached.map(
+        (item) => [
+          item.symbol,
+          item,
         ],
       ),
     );
@@ -362,10 +530,19 @@ export async function getPortfolio():
   const preliminaryPositions =
     localPositions.map(
       (position) => {
-        const currentPrice =
-          priceMap.get(
+        const liveQuote =
+          quoteMap.get(
             position.symbol,
-          ) ??
+          );
+
+        const cachedQuote =
+          cachedMap.get(
+            position.symbol,
+          );
+
+        const currentPrice =
+          liveQuote?.price ??
+          cachedQuote?.price ??
           position
             .averagePurchasePrice;
 
@@ -563,8 +740,7 @@ export async function getTradeHistory():
         trade.total,
 
       realizedProfitLoss:
-        trade
-          .realizedProfitLoss,
+        trade.realizedProfitLoss,
 
       createdAt:
         trade.createdAt,
@@ -610,7 +786,7 @@ export async function getPortfolioHistory():
 }
 
 /* =========================================================
-   RESET PORTFOLIO
+   RESET
    ========================================================= */
 
 export async function resetPortfolio():
