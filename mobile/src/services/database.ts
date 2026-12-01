@@ -34,6 +34,13 @@ export type LocalTrade = {
   createdAt: string;
 };
 
+export type PortfolioSnapshot = {
+  id: number;
+  totalValue: number;
+  cashBalance: number;
+  investedValue: number;
+  createdAt: string;
+};
 
 /* =========================================================
    DATABASE CONNECTION
@@ -44,7 +51,6 @@ let databasePromise:
 
 export async function getDatabase():
   Promise<SQLite.SQLiteDatabase> {
-
   if (!databasePromise) {
     databasePromise =
       SQLite.openDatabaseAsync(
@@ -55,14 +61,12 @@ export async function getDatabase():
   return databasePromise;
 }
 
-
 /* =========================================================
    DATABASE INITIALIZATION
    ========================================================= */
 
 export async function initializeDatabase():
   Promise<void> {
-
   const db = await getDatabase();
 
   await db.execAsync(`
@@ -102,25 +106,19 @@ export async function initializeDatabase():
     );
 
     CREATE TABLE IF NOT EXISTS lesson_progress (
-  lesson_id TEXT PRIMARY KEY NOT NULL,
-  completed_at TEXT NOT NULL
-);
+      lesson_id TEXT PRIMARY KEY NOT NULL,
+      completed_at TEXT NOT NULL
+    );
 
-CREATE TABLE IF NOT EXISTS portfolio_snapshots (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  total_value REAL NOT NULL,
-  cash_balance REAL NOT NULL,
-  invested_value REAL NOT NULL,
-  created_at TEXT NOT NULL
-);
-
+    CREATE TABLE IF NOT EXISTS portfolio_snapshots (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      total_value REAL NOT NULL,
+      cash_balance REAL NOT NULL,
+      invested_value REAL NOT NULL,
+      created_at TEXT NOT NULL
+    );
   `);
 
-  /*
-   * Šai lietotnei ir viens lokālais portfolio.
-   * Ja tā vēl nav, izveidojam to ar
-   * 10 000 € virtuālo sākuma kapitālu.
-   */
   await db.runAsync(
     `
     INSERT OR IGNORE INTO portfolio (
@@ -131,12 +129,7 @@ CREATE TABLE IF NOT EXISTS portfolio_snapshots (
     `,
     10000,
   );
-
-  console.log(
-    'SQLite database initialized',
-  );
 }
-
 
 /* =========================================================
    MARKET CACHE
@@ -145,17 +138,14 @@ CREATE TABLE IF NOT EXISTS portfolio_snapshots (
 export async function saveInstrumentCache(
   instruments: CachedInstrument[],
 ): Promise<void> {
-
   const db = await getDatabase();
 
   await db.withTransactionAsync(
     async () => {
-
       for (
         const instrument
         of instruments
       ) {
-
         await db.runAsync(
           `
           INSERT INTO market_cache (
@@ -188,17 +178,10 @@ export async function saveInstrumentCache(
       }
     },
   );
-
-  console.log(
-    'SQLite cache saglabāti instrumenti:',
-    instruments.length,
-  );
 }
-
 
 export async function getCachedInstruments():
   Promise<CachedInstrument[]> {
-
   const db = await getDatabase();
 
   const rows =
@@ -223,41 +206,29 @@ export async function getCachedInstruments():
       `,
     );
 
-  console.log(
-    'SQLite cache nolasītas rindas:',
-    rows.length,
-  );
-
   return rows.map(
     (row) => ({
       symbol: row.symbol,
-
       name: row.name,
-
       type:
         row.type === 'ETF'
           ? 'ETF'
           : 'STOCK',
-
       price:
         Number(row.price),
-
       changePercent:
         Number(
           row.change_percent,
         ),
-
       updatedAt:
         row.updated_at,
     }),
   );
 }
 
-
 export async function getCachedInstrument(
   symbol: string,
 ): Promise<CachedInstrument | null> {
-
   const db = await getDatabase();
 
   const row =
@@ -312,10 +283,8 @@ export async function getCachedInstrument(
   };
 }
 
-
 export async function clearMarketCache():
   Promise<void> {
-
   const db = await getDatabase();
 
   await db.runAsync(
@@ -323,12 +292,7 @@ export async function clearMarketCache():
     DELETE FROM market_cache
     `,
   );
-
-  console.log(
-    'SQLite market cache notīrīts',
-  );
 }
-
 
 /* =========================================================
    PORTFOLIO
@@ -336,7 +300,6 @@ export async function clearMarketCache():
 
 export async function getLocalPortfolio():
   Promise<LocalPortfolio> {
-
   await initializeDatabase();
 
   const db = await getDatabase();
@@ -365,11 +328,9 @@ export async function getLocalPortfolio():
   };
 }
 
-
 export async function updateLocalCashBalance(
   cashBalance: number,
 ): Promise<void> {
-
   const db = await getDatabase();
 
   await db.runAsync(
@@ -382,14 +343,12 @@ export async function updateLocalCashBalance(
   );
 }
 
-
 /* =========================================================
    POSITIONS
    ========================================================= */
 
 export async function getLocalPositions():
   Promise<LocalPosition[]> {
-
   await initializeDatabase();
 
   const db = await getDatabase();
@@ -426,11 +385,9 @@ export async function getLocalPositions():
   );
 }
 
-
 export async function getLocalPosition(
   symbol: string,
 ): Promise<LocalPosition | null> {
-
   await initializeDatabase();
 
   const db = await getDatabase();
@@ -470,14 +427,12 @@ export async function getLocalPosition(
   };
 }
 
-
 /* =========================================================
    TRADE HISTORY
    ========================================================= */
 
 export async function getLocalTrades():
   Promise<LocalTrade[]> {
-
   await initializeDatabase();
 
   const db = await getDatabase();
@@ -545,47 +500,9 @@ export async function getLocalTrades():
   );
 }
 
-
 /* =========================================================
-   DEVELOPMENT / RESET
+   LESSON PROGRESS
    ========================================================= */
-
-export async function resetLocalPortfolio():
-  Promise<void> {
-
-  await initializeDatabase();
-
-  const db = await getDatabase();
-
-  await db.withTransactionAsync(
-    async () => {
-
-      await db.runAsync(
-        `
-        DELETE FROM trades
-        `,
-      );
-
-      await db.runAsync(
-        `
-        DELETE FROM positions
-        `,
-      );
-
-      await db.runAsync(
-        `
-        UPDATE portfolio
-        SET cash_balance = 10000
-        WHERE id = 1
-        `,
-      );
-    },
-  );
-
-  console.log(
-    'Lokālais portfolio atiestatīts uz 10 000 €',
-  );
-}
 
 export async function markLessonCompleted(
   lessonId: string,
@@ -655,13 +572,9 @@ export async function isLessonCompleted(
   return Boolean(row);
 }
 
-export type PortfolioSnapshot = {
-  id: number;
-  totalValue: number;
-  cashBalance: number;
-  investedValue: number;
-  createdAt: string;
-};
+/* =========================================================
+   PORTFOLIO SNAPSHOTS
+   ========================================================= */
 
 export async function savePortfolioSnapshot(
   totalValue: number,
@@ -672,13 +585,6 @@ export async function savePortfolioSnapshot(
 
   const db = await getDatabase();
 
-  /*
-   * Negribam veidot jaunu punktu katru reizi,
-   * kad lietotājs pāris sekunžu laikā atver
-   * Portfolio.
-   *
-   * Pārbaudām pēdējo snapshot.
-   */
   const lastSnapshot =
     await db.getFirstAsync<{
       created_at: string;
@@ -791,5 +697,40 @@ export async function clearPortfolioSnapshots():
     `
     DELETE FROM portfolio_snapshots
     `,
+  );
+}
+
+/* =========================================================
+   RESET PORTFOLIO
+   ========================================================= */
+
+export async function resetLocalPortfolio():
+  Promise<void> {
+  await initializeDatabase();
+
+  const db = await getDatabase();
+
+  await db.withTransactionAsync(
+    async () => {
+      await db.runAsync(`
+        DELETE FROM trades
+      `);
+
+      await db.runAsync(`
+        DELETE FROM positions
+      `);
+
+      await db.runAsync(`
+        DELETE FROM portfolio_snapshots
+      `);
+
+      await db.runAsync(
+        `
+        UPDATE portfolio
+        SET cash_balance = 10000
+        WHERE id = 1
+        `,
+      );
+    },
   );
 }

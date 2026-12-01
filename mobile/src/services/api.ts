@@ -5,6 +5,7 @@ import {
   getLocalTrades,
   getPortfolioSnapshots,
   initializeDatabase,
+  resetLocalPortfolio,
   saveInstrumentCache,
   savePortfolioSnapshot,
 } from './database';
@@ -60,8 +61,8 @@ export async function getInstruments():
       );
     }
 
-const instruments: Instrument[] =
-  await response.json();
+    const instruments: Instrument[] =
+      await response.json();
 
     const now =
       new Date().toISOString();
@@ -606,4 +607,13 @@ export async function getPortfolioHistory():
         snapshot.createdAt,
     }),
   );
+}
+
+/* =========================================================
+   RESET PORTFOLIO
+   ========================================================= */
+
+export async function resetPortfolio():
+  Promise<void> {
+  await resetLocalPortfolio();
 }

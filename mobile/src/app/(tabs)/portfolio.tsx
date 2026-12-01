@@ -3,7 +3,9 @@ import { useCallback, useState } from 'react';
 
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
+  Platform,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -18,6 +20,7 @@ import {
   getPortfolioHistory,
   PortfolioHistoryPoint,
   PortfolioResponse,
+  resetPortfolio,
 } from '../../services/api';
 
 export default function PortfolioScreen() {
@@ -66,6 +69,73 @@ export default function PortfolioScreen() {
     }
   }
 
+async function performReset() {
+  try {
+    await resetPortfolio();
+    await loadPortfolio();
+
+    if (Platform.OS === 'web') {
+      window.alert(
+        'Portfelis atiestatīts. Virtuālais kapitāls ir 10 000 €.',
+      );
+    } else {
+      Alert.alert(
+        'Portfelis atiestatīts',
+        'Virtuālais kapitāls ir atjaunots uz 10 000 €.',
+      );
+    }
+  } catch (error) {
+    console.error(
+      'Portfolio reset error:',
+      error,
+    );
+
+    if (Platform.OS === 'web') {
+      window.alert(
+        'Portfeli neizdevās atiestatīt.',
+      );
+    } else {
+      Alert.alert(
+        'Kļūda',
+        'Portfeli neizdevās atiestatīt.',
+      );
+    }
+  }
+}
+
+function handleResetPortfolio() {
+  if (Platform.OS === 'web') {
+    const confirmed =
+      window.confirm(
+        'Sākt no jauna?\n\nTiks izdzēstas visas pozīcijas, darījumu vēsture un portfeļa grafika dati. Virtuālais kapitāls tiks atjaunots uz 10 000 €.',
+      );
+
+    if (confirmed) {
+      void performReset();
+    }
+
+    return;
+  }
+
+  Alert.alert(
+    'Sākt no jauna?',
+    'Tiks izdzēstas visas pozīcijas, darījumu vēsture un portfeļa grafika dati. Virtuālais kapitāls tiks atjaunots uz 10 000 €.',
+    [
+      {
+        text: 'Atcelt',
+        style: 'cancel',
+      },
+      {
+        text: 'Atiestatīt',
+        style: 'destructive',
+        onPress: () => {
+          void performReset();
+        },
+      },
+    ],
+  );
+}
+
   if (loading) {
     return (
       <View style={styles.center}>
@@ -96,7 +166,11 @@ export default function PortfolioScreen() {
           style={styles.retryButton}
           onPress={loadPortfolio}
         >
-          <Text style={styles.retryButtonText}>
+          <Text
+            style={
+              styles.retryButtonText
+            }
+          >
             Mēģināt vēlreiz
           </Text>
         </Pressable>
@@ -123,7 +197,9 @@ export default function PortfolioScreen() {
           </Text>
 
           <Pressable
-            style={styles.historyHeaderButton}
+            style={
+              styles.historyHeaderButton
+            }
             onPress={() =>
               router.push('/history')
             }
@@ -139,7 +215,9 @@ export default function PortfolioScreen() {
         </View>
 
         <ScrollView
-          showsVerticalScrollIndicator={false}
+          showsVerticalScrollIndicator={
+            false
+          }
           contentContainerStyle={
             styles.content
           }
@@ -149,13 +227,17 @@ export default function PortfolioScreen() {
           </Text>
 
           <Text style={styles.totalValue}>
-            {portfolio.totalValue.toFixed(2)} €
+            {portfolio.totalValue.toFixed(
+              2,
+            )}{' '}
+            €
           </Text>
 
           <View style={styles.pnlRow}>
             <View
               style={[
                 styles.pnlBadge,
+
                 isPositive
                   ? styles.positiveBadge
                   : styles.negativeBadge,
@@ -164,6 +246,7 @@ export default function PortfolioScreen() {
               <Text
                 style={[
                   styles.pnlBadgeText,
+
                   isPositive
                     ? styles.positiveText
                     : styles.negativeText,
@@ -180,6 +263,7 @@ export default function PortfolioScreen() {
             <Text
               style={[
                 styles.pnlPercent,
+
                 isPositive
                   ? styles.positiveText
                   : styles.negativeText,
@@ -193,30 +277,47 @@ export default function PortfolioScreen() {
             </Text>
           </View>
 
-          <View style={styles.summaryGrid}>
-            <View style={styles.summaryCard}>
+          <View
+            style={styles.summaryGrid}
+          >
+            <View
+              style={styles.summaryCard}
+            >
               <Text
-                style={styles.summaryLabel}
+                style={
+                  styles.summaryLabel
+                }
               >
                 Pieejamā nauda
               </Text>
 
               <Text
-                style={styles.summaryValue}
+                style={
+                  styles.summaryValue
+                }
               >
-                {portfolio.cash.toFixed(2)} €
+                {portfolio.cash.toFixed(
+                  2,
+                )}{' '}
+                €
               </Text>
             </View>
 
-            <View style={styles.summaryCard}>
+            <View
+              style={styles.summaryCard}
+            >
               <Text
-                style={styles.summaryLabel}
+                style={
+                  styles.summaryLabel
+                }
               >
                 Ieguldīts
               </Text>
 
               <Text
-                style={styles.summaryValue}
+                style={
+                  styles.summaryValue
+                }
               >
                 {portfolio.investedValue.toFixed(
                   2,
@@ -231,7 +332,9 @@ export default function PortfolioScreen() {
           />
 
           {hasPositions && (
-            <View style={styles.riskCard}>
+            <View
+              style={styles.riskCard}
+            >
               <View
                 style={
                   styles.riskHeader
@@ -239,13 +342,17 @@ export default function PortfolioScreen() {
               >
                 <View>
                   <Text
-                    style={styles.riskLabel}
+                    style={
+                      styles.riskLabel
+                    }
                   >
                     PORTFEĻA RISKS
                   </Text>
 
                   <Text
-                    style={styles.riskTitle}
+                    style={
+                      styles.riskTitle
+                    }
                   >
                     {portfolio.riskLevel ===
                     'HIGH'
@@ -257,6 +364,7 @@ export default function PortfolioScreen() {
                 <View
                   style={[
                     styles.riskBadge,
+
                     portfolio.riskLevel ===
                     'HIGH'
                       ? styles.highRiskBadge
@@ -266,6 +374,7 @@ export default function PortfolioScreen() {
                   <Text
                     style={[
                       styles.riskBadgeText,
+
                       portfolio.riskLevel ===
                       'HIGH'
                         ? styles.highRiskText
@@ -280,10 +389,13 @@ export default function PortfolioScreen() {
                 </View>
               </View>
 
-              <Text style={styles.riskText}>
-                Lielākā viena instrumenta
-                koncentrācija tavā
-                investētajā portfelī ir{' '}
+              <Text
+                style={styles.riskText}
+              >
+                Lielākā viena
+                instrumenta koncentrācija
+                tavā investētajā portfelī
+                ir{' '}
                 {portfolio.highestConcentration.toFixed(
                   1,
                 )}
@@ -297,54 +409,74 @@ export default function PortfolioScreen() {
                     styles.riskHint
                   }
                 >
-                  Liela portfeļa daļa vienā
-                  instrumentā palielina
-                  koncentrācijas risku.
-                  Diversifikācija var palīdzēt
-                  šo risku samazināt.
+                  Liela portfeļa daļa
+                  vienā instrumentā
+                  palielina koncentrācijas
+                  risku. Diversifikācija
+                  var palīdzēt šo risku
+                  samazināt.
                 </Text>
               )}
             </View>
           )}
 
-          <View style={styles.sectionHeader}>
+          <View
+            style={styles.sectionHeader}
+          >
             <Text
-              style={styles.sectionTitle}
+              style={
+                styles.sectionTitle
+              }
             >
               Tavas pozīcijas
             </Text>
 
             <Text
-              style={styles.sectionCount}
+              style={
+                styles.sectionCount
+              }
             >
-              {portfolio.positions.length}
+              {
+                portfolio.positions
+                  .length
+              }
             </Text>
           </View>
 
           {!hasPositions ? (
-            <View style={styles.emptyCard}>
+            <View
+              style={styles.emptyCard}
+            >
               <View
-                style={styles.emptyIcon}
+                style={
+                  styles.emptyIcon
+                }
               >
                 <Text
-                  style={styles.emptyIconText}
+                  style={
+                    styles.emptyIconText
+                  }
                 >
                   +
                 </Text>
               </View>
 
               <Text
-                style={styles.emptyTitle}
+                style={
+                  styles.emptyTitle
+                }
               >
                 Portfelis vēl ir tukšs
               </Text>
 
               <Text
-                style={styles.emptyText}
+                style={
+                  styles.emptyText
+                }
               >
                 Atver Tirgus sadaļu un
-                izmēģini savu pirmo virtuālo
-                ieguldījumu.
+                izmēģini savu pirmo
+                virtuālo ieguldījumu.
               </Text>
 
               <Pressable
@@ -352,7 +484,9 @@ export default function PortfolioScreen() {
                   styles.marketButton
                 }
                 onPress={() =>
-                  router.push('/market')
+                  router.push(
+                    '/market',
+                  )
                 }
               >
                 <Text
@@ -368,11 +502,14 @@ export default function PortfolioScreen() {
             portfolio.positions.map(
               (position) => {
                 const positionPositive =
-                  position.profitLoss >= 0;
+                  position.profitLoss >=
+                  0;
 
                 return (
                   <View
-                    key={position.symbol}
+                    key={
+                      position.symbol
+                    }
                     style={
                       styles.positionCard
                     }
@@ -413,7 +550,9 @@ export default function PortfolioScreen() {
                               styles.symbol
                             }
                           >
-                            {position.symbol}
+                            {
+                              position.symbol
+                            }
                           </Text>
 
                           <Text
@@ -421,7 +560,9 @@ export default function PortfolioScreen() {
                               styles.quantity
                             }
                           >
-                            {position.quantity}{' '}
+                            {
+                              position.quantity
+                            }{' '}
                             {position.quantity ===
                             1
                               ? 'vienība'
@@ -449,6 +590,7 @@ export default function PortfolioScreen() {
                         <Text
                           style={[
                             styles.positionPnl,
+
                             positionPositive
                               ? styles.positiveText
                               : styles.negativeText,
@@ -537,6 +679,7 @@ export default function PortfolioScreen() {
                       <Text
                         style={[
                           styles.detailValue,
+
                           positionPositive
                             ? styles.positiveText
                             : styles.negativeText,
@@ -562,7 +705,8 @@ export default function PortfolioScreen() {
                           styles.detailLabel
                         }
                       >
-                        Portfeļa koncentrācija
+                        Portfeļa
+                        koncentrācija
                       </Text>
 
                       <Text
@@ -616,7 +760,9 @@ export default function PortfolioScreen() {
           )}
 
           <Pressable
-            style={styles.historyButton}
+            style={
+              styles.historyButton
+            }
             onPress={() =>
               router.push('/history')
             }
@@ -635,19 +781,23 @@ export default function PortfolioScreen() {
                   styles.historyButtonText
                 }
               >
-                Apskati savus BUY un SELL
-                darījumus
+                Apskati savus BUY un
+                SELL darījumus
               </Text>
             </View>
 
             <Text
-              style={styles.historyArrow}
+              style={
+                styles.historyArrow
+              }
             >
               ›
             </Text>
           </Pressable>
 
-          <View style={styles.infoCard}>
+          <View
+            style={styles.infoCard}
+          >
             <Text
               style={styles.infoTitle}
             >
@@ -658,12 +808,36 @@ export default function PortfolioScreen() {
               style={styles.infoText}
             >
               Portfelī izmantota tikai
-              virtuāla nauda. Tirgus cenas
-              var būt aktuālas vai pēdējās
-              ierīcē saglabātās cenas, ja
+              virtuāla nauda. Tirgus
+              cenas var būt aktuālas vai
+              pēdējās ierīcē
+              saglabātās cenas, ja
               serveris nav pieejams.
             </Text>
           </View>
+
+          <Pressable
+            style={styles.resetButton}
+            onPress={
+              handleResetPortfolio
+            }
+          >
+            <Text
+              style={
+                styles.resetButtonText
+              }
+            >
+              Atiestatīt portfeli
+            </Text>
+          </Pressable>
+
+          <Text
+            style={styles.resetHint}
+          >
+            Tiks dzēstas pozīcijas,
+            darījumu vēsture un grafika
+            dati.
+          </Text>
         </ScrollView>
       </View>
     </SafeAreaView>
@@ -816,7 +990,8 @@ const styles = StyleSheet.create({
   riskHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    justifyContent:
+      'space-between',
   },
 
   riskLabel: {
@@ -878,7 +1053,8 @@ const styles = StyleSheet.create({
     marginTop: 28,
     marginBottom: 10,
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent:
+      'space-between',
     alignItems: 'center',
   },
 
@@ -957,7 +1133,8 @@ const styles = StyleSheet.create({
   positionTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent:
+      'space-between',
   },
 
   positionIdentity: {
@@ -1021,7 +1198,8 @@ const styles = StyleSheet.create({
   detailRow: {
     marginTop: 8,
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent:
+      'space-between',
   },
 
   detailLabel: {
@@ -1059,7 +1237,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent:
+      'space-between',
   },
 
   historyButtonTitle: {
@@ -1097,6 +1276,29 @@ const styles = StyleSheet.create({
     color: '#6D6B7D',
     fontSize: 11,
     lineHeight: 17,
+  },
+
+  resetButton: {
+    marginTop: 22,
+    height: 46,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: '#B64C5A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  resetButtonText: {
+    color: '#B64C5A',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+
+  resetHint: {
+    marginTop: 7,
+    color: '#9997A6',
+    fontSize: 9,
+    textAlign: 'center',
   },
 
   center: {
